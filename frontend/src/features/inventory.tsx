@@ -5,7 +5,7 @@ import { api, errorMessage } from '../api';
 import { businessDate, inr, toPaise } from '../format.mjs';
 import { descriptions, localize } from '../i18n';
 import { useApp, useResource } from '../state';
-import type { Draft, Inventory, Product } from '../types';
+import type { Batch, Draft, Inventory, Product } from '../types';
 import { DataState, DataTable, Failure, formValues, Metric, Modal, Notice, PageTitle, Panel, Pill } from '../ui';
 import { QuickReview } from '../voice/quick-review';
 
@@ -39,7 +39,7 @@ function ProductForm({close, product}: {close:()=>void;product?:Product}) {
           <label>{t('Shelf life (days)')}<input name="shelf_days" type="number" required min={1} max={1000} defaultValue={30}/></label>
           <label>{t('Lead time')}<input name="lead_days" type="number" required min={1} max={30} defaultValue={1}/></label>
         </>}
-      <button className="btn btn-primary" type="submit" disabled={busy}>{t('Saved')==='Saved'?'Save':t('Saved')}</button>
+      <button className="btn btn-primary" type="submit" disabled={busy}>{t('Save')}</button>
     </form>
   </Modal>;
 }
@@ -66,11 +66,28 @@ function StockForm({product,close}: {product:Product;close:()=>void}) {
   </Modal>;
 }
 
+function WasteForm({batch,close}: {batch:Batch;close:()=>void}) {
+  const {t}=useApp();
+  const [draft,setDraft]=useState<Draft>();
+  if(draft)return <QuickReview draft={draft} close={close}/>;
+  return <Modal title={t('Record stock loss')+' · '+batch.product} close={close}>
+    <form className="form-stack" onSubmit={event=>{
+      const fields=formValues(event);
+      setDraft({kind:'waste',product_id:batch.product_id,batch_id:batch.id,quantity:Number(fields.quantity),waste_state:fields.reason as 'damaged'|'expired'});
+    }}>
+      <label>{t('Reason')}<select name="reason"><option value="damaged">{t('Damaged')}</option><option value="expired">{t('Expired')}</option></select></label>
+      <label>{t('Quantity')}<input name="quantity" type="number" min={1} max={Math.min(10000,batch.quantity)} defaultValue={1} required/></label>
+      <button className="btn btn-primary" type="submit">{t('Review actions')}</button>
+    </form>
+  </Modal>;
+}
+
 export default function InventoryPage({expiryOnly=false}: {expiryOnly?:boolean}) {
   const {t,language}=useApp();
   const state=useResource<Inventory>('/inventory');
   const [active,setActive]=useState<{type:'add'|'stock'|'alias'; product?:Product}>();
   const [query,setQuery]=useState('');
+  const [waste,setWaste]=useState<Batch>();
   return <>
     <PageTitle title={t(expiryOnly?'Expiry & Waste':'Inventory')} description={localize(language,descriptions.inventory)}>
       {!expiryOnly&&<button type="button" className="btn btn-primary" onClick={()=>setActive({type:'add'})}><Plus size={18}/>{t('Add product')}</button>}
@@ -96,11 +113,14 @@ export default function InventoryPage({expiryOnly=false}: {expiryOnly?:boolean})
         <Notice>{localize(language,['Keep the earliest-expiry saleable batch in front. Expired or damaged goods are excluded from available stock.','முதலில் காலாவதியாகும் நல்ல இருப்பை முன் வையுங்கள். காலாவதியான அல்லது சேதமடைந்த பொருட்கள் விற்பனை இருப்பில் சேராது.','सबसे पहले समाप्त होने वाला बिक्री योग्य बैच आगे रखें। समाप्त या क्षतिग्रस्त सामान उपलब्ध स्टॉक में शामिल नहीं है।'])}</Notice>
       </Panel>
       <Panel className="gap-top" title={t('Inventory batches')} actions={<Link className="btn btn-small btn-outline" to="/app/voice"><Mic size={16}/>{t('Open Voice Studio')}</Link>}>
-        <DataTable headers={[t('Product'),t('Quantity'),t('Purchase cost'),t('Date'),t('Expiry date')]}
-          rows={data.batches.map(batch=>[batch.product,batch.quantity,inr(batch.cost),businessDate(batch.purchased),businessDate(batch.expires)])}/>
+        <DataTable headers={[t('Product'),t('Quantity'),t('Purchase cost'),t('Date'),t('Expiry date'),'']}
+          rows={data.batches.map(batch=>[batch.product,batch.quantity,inr(batch.cost),businessDate(batch.purchased),businessDate(batch.expires),
+            batch.status==='active'?<button className="btn btn-small btn-outline" onClick={()=>setWaste(batch)}>{t('Record stock loss')}</button>:
+            <Pill color="red">{t(batch.status==='damaged'?'Damaged':'Expired')}</Pill>])}/>
       </Panel>
     </>}</DataState>
     {active?.type==='stock'&&active.product&&<StockForm product={active.product} close={()=>setActive(undefined)}/>}
     {(active?.type==='add'||active?.type==='alias')&&<ProductForm product={active.product} close={()=>setActive(undefined)}/>}
+    {waste&&<WasteForm batch={waste} close={()=>setWaste(undefined)}/>}
   </>;
 }

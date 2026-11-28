@@ -11,11 +11,11 @@ import './styles.css';
 import { AppProvider } from './state';
 import { ShopShell } from './shell';
 import { Landing, Onboarding } from './landing';
-import { DashboardPage } from './dashboard';
 import { Loading, ToastView } from './ui';
 import { VoicePage } from './voice/voice-page';
 
 const Demand = lazy(()=>import('./features/demand'));
+const Dashboard = lazy(()=>import('./dashboard'));
 const Inventory = lazy(()=>import('./features/inventory'));
 const Planner = lazy(()=>import('./features/planning'));
 const Business = lazy(()=>import('./features/business'));
@@ -27,7 +27,7 @@ createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRo
       <Route path="/" element={<Landing/>}/>
       <Route path="/onboarding" element={<Onboarding/>}/>
       <Route path="/app" element={<ShopShell/>}>
-        <Route index element={<DashboardPage/>}/>
+        <Route index element={<Dashboard/>}/>
         <Route path="voice" element={<VoicePage/>}/>
         <Route path="demand" element={<Demand/>}/>
         <Route path="inventory" element={<Inventory/>}/>

@@ -30,9 +30,10 @@ export function VoicePage() {
   const [phase,setPhase]=useState<Phase>('Ready');
   const [busy,setBusy]=useState(false);
   const [guided,setGuided]=useState(Boolean(location.state?.guided));
+  const [externalAI,setExternalAI]=useState(false);
+  const [mode,setMode]=useState('deterministic');
   const [history,setHistory]=useState(false);
   const last=useRef<{text:string;source:Source;uncertain:boolean;id:string}>();
-  const lastSession=useRef<string>();
   const sent=useRef(new Set<string>());
   const inflight=useRef(false);
   const pending=operations.filter(item=>item.status==='pending');
@@ -46,8 +47,8 @@ export function VoicePage() {
   const readback=(incoming:Operation[])=>incoming.filter(op=>op.status==='pending').map(op=>
     [t(kinds[op.kind]), draftSummary(op.data,t), op.question || ''].filter(Boolean).join('. ')).join('. ');
   const sessionChanged=(session:VoiceSession, source:Source)=>{
+    setMode(session.mode);
     update(session.operations);
-    if(session.operations.some(item=>item.status==='pending')) lastSession.current=session.id;
     if(session.queries.length) setAnswers(session.queries);
     const needs=session.operations.some(item=>item.status==='pending'&&item.missing.length);
     const response=[...session.queries.map(query=>query.text),readback(session.operations)].join(' ').trim();
@@ -57,6 +58,9 @@ export function VoicePage() {
     } else {
       if (session.warnings.length) setError('Part of the command was unclear. Review the actions that were understood.');
       setPhase(needs?'Clarifying':session.operations.some(item=>item.status==='pending')?'Reviewing':'Responding');
+      if (session.operations.length && matchMedia('(max-width: 620px)').matches) {
+        requestAnimationFrame(()=>document.getElementById('voice-review')?.scrollIntoView({block:'start'}));
+      }
       if(source==='speech'&&response&&synth.supported) say(response);
     }
   };
@@ -79,11 +83,17 @@ export function VoicePage() {
     void api<Operation[]>('/voice/pending','GET',undefined,shop.queue_scope).then(items=>{
       if(!active||!items.length)return;
       setOperations(current=>upsertOperations(items,current));
-      lastSession.current=items[0].session_id;
       setPhase(items.some(item=>item.missing.length)?'Clarifying':'Reviewing');
     }).catch(()=>undefined);
     return ()=>{active=false;};
   },[online,shop?.queue_scope]);
+
+  const hasClarification=pending.some(item=>item.missing.length>0);
+  useEffect(()=>{
+    if(phase!=='Responding'||synth.speaking)return;
+    const timer=window.setTimeout(()=>setPhase(hasClarification?'Clarifying':pending.length?'Reviewing':'Ready'),2700);
+    return ()=>window.clearTimeout(timer);
+  },[phase,synth.speaking,hasClarification,pending.length]);
 
   async function submit(raw:string,source:Source='typed',uncertain=false,retryId?:string) {
     const text=raw.trim(), command=normalizeCommand(text);
@@ -104,14 +114,16 @@ export function VoicePage() {
     setPhase('Interpreting');
     const id=retryId||crypto.randomUUID();
     last.current={text,source,uncertain,id};
-    const relevant=reviewable.find(item=>item.missing.length)?.session_id || reviewable.at(-1)?.session_id || lastSession.current;
+    const relevant=reviewable.find(item=>item.missing.length)?.session_id || reviewable.at(-1)?.session_id;
+    const allowExternal=source==='typed' && online && externalAI && Boolean(shop.enhanced_ai) && !relevant;
+    setExternalAI(false);
     const job: Queued={kind:'interpret',id,scope:shop.queue_scope, transcript:text, source,language,uncertain,created:Date.now(),session_id:relevant};
     if(!retryId) append({text,source,role:'owner'});
     try {
       if(!navigator.onLine) {
         await enqueue(job);await refreshQueue();inform(t('Queued offline'));setPhase('Ready');return;
       }
-      const result=await api<VoiceSession>('/voice/interpret','POST',{request_id:id,transcript:text,language,source,uncertain,session_id:relevant}, shop.queue_scope);
+      const result=await api<VoiceSession>('/voice/interpret','POST',{request_id:id,transcript:text,language,source,uncertain,session_id:relevant,allow_external_ai:allowExternal}, shop.queue_scope);
       sessionChanged(result,source);
     } catch(reason) {
       if (!navigator.onLine) {
@@ -173,7 +185,7 @@ export function VoicePage() {
       <button className="btn btn-primary" disabled={busy} onClick={()=>void submit(demoCommand,'demo')}>{t('Use demo text')}</button></section>}
     <div className={'voice-grid '+(shop?.quick_voice?'quick-voice':'')}>
       <section className="voice-console">
-        <div className="voice-console-head"><span><AudioLines size={18}/> KadaiMind AI</span><Pill color={micActive?'amber':'green'}><Radio size={13}/>{t(displayState)}</Pill></div>
+        <div className="voice-console-head"><span><AudioLines size={18}/> KadaiMind AI</span><span role="status"><Pill color={micActive?'amber':'green'}><Radio size={13}/>{t(displayState)}</Pill></span></div>
         <div className="mic-center"><div className={'mic-orbit '+(micActive?'is-listening':'')}>
           <button className="mic-button" type="button" disabled={busy||capture.state==='transcribing'||!online} onClick={()=>{if(micActive)capture.stop();else{setError('');synth.stop();void capture.start();}}}
             aria-label={t(micActive?'Stop listening':'Tap to speak')}>{micActive?<CircleStop size={39}/>:<Mic size={42}/>}</button>
@@ -181,13 +193,14 @@ export function VoicePage() {
         <h2>{t(micActive?'Listening':'Tap to speak')}</h2>
         <p>{micActive?(capture.text||technique):capture.state==='transcribing'?t('Transcribing'):technique}</p>
         <div className="audio-wave" aria-label={micActive?'Microphone activity':'Microphone idle'}>{(micActive&&capture.levels.length?capture.levels:new Array<number>(29).fill(0)).map((level,index)=><i key={index} style={{height:micActive?3+level*41:3}}/>)}</div></div>
-        <div className="voice-console-foot"><span>{t('Microphone')} · {t(capture.permission==='granted'?'Granted':capture.permission==='denied'?'Blocked':'Browser permission')}</span><span>{t('Deterministic · keyless')}</span></div>
+        <div className="voice-console-foot"><span>{t('Microphone')} · {t(capture.permission==='granted'?'Granted':capture.permission==='denied'?'Blocked':'Browser permission')}</span><span>{t(mode==='enhanced-read-only'?'Enhanced AI · read-only':'Deterministic · keyless')}</span></div>
       </section>
       <section className="panel input-console">
         <div className="panel-head"><div><h2>{t('Type a command')}</h2><p>{t('Your browser can use typed commands.')}</p></div><Keyboard size={22}/></div>
         <form onSubmit={event=>{event.preventDefault();void submit(entry);}}>
           <label className="sr-only" htmlFor="voice-entry">{t('Type a command')}</label>
           <textarea id="voice-entry" rows={3} autoComplete="off" maxLength={3000} value={entry} onChange={event=>setEntry(event.target.value)} placeholder={sampleCommands[language][0]}/>
+          {shop?.enhanced_ai&&online&&!pending.length&&<label className="check-label"><input type="checkbox" checked={externalAI} onChange={event=>setExternalAI(event.target.checked)}/>{t('Allow an external AI service to read this typed command if needed')}</label>}
           <div className="voice-form-controls"><LanguageSelect value={language} label={t('Language')} onChange={value=>void preferences({language:value}).catch(reason=>inform(errorMessage(reason),'error'))}/>
             <button className="btn btn-primary" disabled={busy||!entry.trim()} type="submit"><Send size={17}/>{t('Send')}</button></div>
         </form>
@@ -206,7 +219,7 @@ export function VoicePage() {
     {!!answers.length && <div className="answer-stack">{answers.map((answer,index)=><section key={index} className="panel answer"><span className="section-icon"><Sparkles size={19}/></span><p>{answer.text}</p>
       <button className="icon-btn" onClick={()=>say(answer.text)} aria-label={t('Read aloud')}><Volume2 size={19}/></button>
       {answer.type==='plan'&&answer.budget&&<Link to={'/app/planner?budget='+answer.budget+(answer.product_id&&answer.quantity!=null?'&product='+answer.product_id+'&quantity='+answer.quantity:'')} className="btn btn-small btn-outline">{t('Open purchase planner')}</Link>}</section>)}</div>}
-    {!!operations.length && <section className="review-section"><div className="review-heading"><div><ClipboardList size={23}/><h2>{t('Review actions')}</h2><Pill>{pending.length}</Pill></div>
+    {!!operations.length && <section className="review-section" id="voice-review"><div className="review-heading"><div><ClipboardList size={23}/><h2>{t('Review actions')}</h2><Pill>{pending.length}</Pill></div>
       {!!reviewable.length&&<div className="review-buttons"><button className="btn btn-outline" disabled={busy||!online} onClick={()=>void finalize(reviewable,'cancel')}>{t('Cancel all')}</button><button className="btn btn-primary" disabled={busy||reviewable.some(item=>item.missing.length>0)} onClick={()=>void finalize(reviewable,'confirm')}><Check size={17}/>{t('Confirm all')}</button></div>}</div>
       <div className="action-grid">{operations.map(operation=><ActionCard key={operation.id} operation={operation} busy={busy||selectedJobs.has(operation.id)} onSave={save}
         onConfirm={item=>void finalize([item],'confirm')} onCancel={item=>void finalize([item],'cancel')} onSpeak={say}/>)}</div>

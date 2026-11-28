@@ -102,6 +102,13 @@ const labels: Record<string, [string, string]> = {
   'Estimated missed gross profit':['தவறிய லாப மதிப்பீடு','छूटे सकल लाभ का अनुमान'],
   'That number needs a second look. Check the amount or quantity before confirming.':['எண்ணை மீண்டும் பாருங்கள். உறுதி செய்யும் முன் அளவு அல்லது தொகையைச் சரிபாருங்கள்.','संख्या दोबारा देखें। पुष्टि से पहले राशि या मात्रा जाँचें।'],
   'No changes have been saved.':['எந்த மாற்றமும் சேமிக்கப்படவில்லை.','कोई बदलाव दर्ज नहीं हुआ है।'],
+  'Record stock loss':['இருப்பு இழப்பைப் பதிவு செய்','स्टॉक नुकसान दर्ज करें'], 'Batch':['தொகுதி','बैच'],
+  'Inventory batches':['இருப்புத் தொகுதிகள்','स्टॉक बैच'], 'Search products':['பொருட்களைத் தேடுங்கள்','उत्पाद खोजें'],
+  'Shelf life (days)':['சேமிப்புக் காலம் (நாட்கள்)','शेल्फ़ लाइफ़ (दिन)'], 'Days':['நாட்கள்','दिन'],
+  'Days overdue':['தாமத நாட்கள்','देय तारीख से दिन'], 'High priority':['அதிக முன்னுரிமை','उच्च प्राथमिकता'],
+  'Filter transactions':['பரிவர்த்தனைகளை வடிகட்டு','लेनदेन फ़िल्टर करें'], 'Save':['சேமி','सहेजें'],
+  'Enhanced AI · read-only':['மேம்பட்ட AI · படிக்க மட்டும்','उन्नत AI · केवल पढ़ने के लिए'],
+  'Allow an external AI service to read this typed command if needed':['தேவைப்பட்டால் இந்தத் தட்டச்சுக் கட்டளையை வெளிப்புற AI படிக்க அனுமதி','ज़रूरत होने पर बाहरी AI को यह लिखा कमांड पढ़ने दें'],
 };
 export const tr = (language: Language, value: string) => labels[value]?.[['ta', 'tanglish'].includes(language) ? 0 : 1] && language !== 'en'
   ? labels[value][['ta', 'tanglish'].includes(language) ? 0 : 1] : value;

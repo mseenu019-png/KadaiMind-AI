@@ -181,6 +181,38 @@ def test_expiry_stock_and_atomic_rollback(client):
     assert choose(client,invalid,ok=False).status_code==409
 
 
+def test_damaged_units_are_unsaleable_and_writeoff_is_reversible(client):
+    milk=products(client)["Milk"]
+    inventory=client.get("/api/inventory").json()
+    batch=next(b for b in inventory["batches"] if b["product_id"]==milk["id"])
+    invalid=prepare(client,"waste",product_id=milk["id"],batch_id=batch["id"],quantity=2,waste_state="expired")
+    assert choose(client,invalid,ok=False).status_code==409
+    writeoff=prepare(client,"waste",product_id=milk["id"],batch_id=batch["id"],quantity=2,waste_state="damaged")
+    assert products(client)["Milk"]["stock"]==milk["stock"]
+    recorded=choose(client,writeoff)[0]
+    assert recorded["result"]["value"]==5000
+    assert products(client)["Milk"]["stock"]==milk["stock"]-2
+    assert choose(client,prepare(client,"sale",product_id=milk["id"],quantity=3),ok=False).status_code==409
+    choose(client,prepare(client,"undo",target=recorded["id"]))
+    assert products(client)["Milk"]["stock"]==milk["stock"]
+
+
+def test_expired_alternatives_are_filtered(client, tmp_path):
+    import sqlite3
+
+    products_by_name=products(client)
+    milk=products_by_name["Milk"]
+    toned=products_by_name["Toned Milk"]
+    with sqlite3.connect(tmp_path / "shop.db") as connection:
+        connection.execute("UPDATE batches SET expires=? WHERE product_id=?",
+                           ((business_day()-timedelta(days=1)).isoformat(),toned["id"]))
+    demand=choose(client,prepare(client,"demand",product_id=milk["id"],quantity=2))[0]
+    demand_id=demand["result"]["demand_id"]
+    assert client.get(f"/api/demand/{demand_id}/alternatives").json()==[]
+    expired=prepare(client,"recovery",product_id=toned["id"],demand_id=demand_id,quantity=1,accepted=True)
+    assert choose(client,expired,ok=False).status_code==409
+
+
 def test_credit_sale_and_repayment_never_double_count_revenue(client):
     original=snapshot(client)
     milk=products(client)["Milk"]
@@ -273,3 +305,39 @@ def test_supplier_cost_and_openapi(client):
     assert schema["info"]["title"]=="KadaiMind AI"
     assert "post" in schema["paths"]["/api/voice/confirm"]
     assert client.get("/api/health").headers["Cache-Control"]=="no-store"
+
+
+def test_optional_provider_has_consent_validation_and_local_fallback(tmp_path, monkeypatch):
+    monkeypatch.setenv("KADAI_AI_BASE_URL","https://example.test/v1")
+    monkeypatch.setenv("KADAI_AI_MODEL","test-provider")
+    exchanges=[]
+
+    def reply(endpoint, headers, payload):
+        exchanges.append((endpoint,payload["messages"][-1]["content"]))
+        return {"choices":[{"message":{"content":'{"intent":"briefing"}'}}]}
+
+    monkeypatch.setattr("app.providers.exchange",reply)
+    with TestClient(create_app(f"sqlite:///{tmp_path / 'provider.db'}")) as client:
+        assert client.post("/api/session/demo").json()["enhanced_ai"]
+        assert send(client,"What is happening around the counter today?")["mode"]=="deterministic"
+        assert send(client,"What is happening around the counter today?",source="speech",allow_external_ai=True)["mode"]=="deterministic"
+        assert not exchanges
+        before=snapshot(client)
+        answer=send(client,"What is happening around the counter today?",allow_external_ai=True)
+        assert answer["mode"]=="enhanced-read-only" and answer["queries"][0]["type"]=="briefing"
+        assert exchanges==[("https://example.test/v1/chat/completions","What is happening around the counter today?")]
+        def unavailable(*_args):
+            raise TimeoutError
+
+        monkeypatch.setattr("app.providers.exchange",unavailable)
+        assert send(client,"What is happening around the counter today?",allow_external_ai=True)["mode"]=="deterministic"
+        pending=send(client,EXAMPLE,allow_external_ai=True)
+        assert pending["mode"]=="deterministic" and len(pending["operations"])==3
+        assert snapshot(client)==before
+
+        def invalid(*_args):
+            return {"choices":[{"message":{"content":'{"intent":"sale","amount":500}'}}]}
+
+        monkeypatch.setattr("app.providers.exchange",invalid)
+        result=send(client,"What is happening around the counter today?",allow_external_ai=True)
+        assert not result["operations"] and not result["queries"] and result["mode"]=="deterministic"

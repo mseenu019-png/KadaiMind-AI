@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { chromium, expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 const flagship='Innaiku ten customers milk kettanga, stock illa. Ravi 500 rupees kadan vangirukan. Naalaiku 20 milk packets order pannanum.';
@@ -8,7 +8,7 @@ async function textCommand(page:Page, transcript:string) {
 }
 async function boot(page:Page, path='/app') {
   await page.goto(path);
-  await expect(page.getByRole('navigation',{name:'Shop navigation'})).toBeVisible();
+  await expect(page.getByRole('complementary',{name:'Shop navigation'})).toBeVisible();
 }
 async function dashboard(page:Page) {
   const response=await page.request.get('/api/dashboard');
@@ -43,7 +43,10 @@ test('landing assets, guided mixed-language review, confirmation, dashboard and 
   await demand.getByRole('button',{name:'One each'}).click();
   await expect(demand.getByText('₹300',{exact:true})).toBeVisible();
   await expect(demand.getByText('₹50',{exact:true})).toBeVisible();
-  if(process.env.KADAI_SCREENSHOTS)await page.screenshot({path:info.outputPath('voice-review.png'),animations:'disabled',fullPage:true});
+  if(process.env.KADAI_SCREENSHOTS) {
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+    await page.screenshot({path:info.outputPath('voice-review.png'),animations:'disabled',fullPage:true});
+  }
   await page.getByRole('button',{name:'Confirm all',exact:true}).click();
   await expect(demand.getByText('Confirmed',{exact:true})).toBeVisible();
   expect((await dashboard(page)).missed_revenue).toBe(30000);
@@ -57,7 +60,7 @@ test('landing assets, guided mixed-language review, confirmation, dashboard and 
   await expect(page.getByText('₹2,000',{exact:true})).toBeVisible();
   await page.getByRole('spinbutton',{name:'Budget (₹)'}).fill('1000');
   await page.getByRole('button',{name:'Generate plan'}).click();
-  await expect(page.getByText('₹1,000',{exact:true})).toBeVisible();
+  await expect(page.getByRole('article').filter({hasText:'Available budget'}).getByText('₹1,000',{exact:true})).toBeVisible();
   expect(failures).toEqual([]);
 });
 
@@ -75,7 +78,7 @@ test('real substitution flow records only accepted sales, then undo restores the
   await expect(page.getByText('₹240',{exact:true}).first()).toBeVisible();
   await page.getByRole('link',{name:'Voice Studio',exact:true}).first().click();
   await page.getByRole('button',{name:'Undo last'}).click();
-  await expect(page.getByRole('article',{name:'Reverse action'})).toBeVisible();
+  await expect(page.getByRole('article',{name:'Reverse action',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Confirm all',exact:true}).click();
   await expect.poll(async()=>(await dashboard(page)).missed_revenue).toBe(30000);
 });
@@ -119,7 +122,10 @@ test('mobile landing, voice review and every app page fit the viewport',async({b
   await textCommand(page,flagship);
   await expect(page.getByRole('article',{name:'Unmet demand'})).toBeVisible();
   expect(await overflow()).toBe(false);
-  if(process.env.KADAI_SCREENSHOTS)await page.screenshot({path:info.outputPath('voice-mobile.png'),animations:'disabled',fullPage:true});
+  if(process.env.KADAI_SCREENSHOTS) {
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+    await page.screenshot({path:info.outputPath('voice-mobile.png'),animations:'disabled',fullPage:true});
+  }
   await context.close();
 });
 
@@ -134,6 +140,41 @@ test('microphone permission error keeps the typed workflow usable',async({page})
   await expect(page.getByRole('alert').getByText(/Allow microphone access/)).toBeVisible();
   await textCommand(page,'Check stock for milk');
   await expect(page.getByText('Milk has 4 saleable units.',{exact:true})).toBeVisible();
+});
+
+test('media analyser uses a live test stream and stops its tracks after recognition',async()=>{
+  const browser=await chromium.launch({executablePath:process.env.KADAI_BROWSER,
+    args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+  try {
+    const context=await browser.newContext({permissions:['microphone']});
+    await context.addInitScript(()=>{
+      const state=window as Window & { testStream?: MediaStream };
+      const original=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia=async options=>{
+        const input=await original(options);state.testStream=input;return input;
+      };
+      class TestRecognition {
+        onresult?: (event:unknown)=>void;
+        onend?: ()=>void;
+        start() { this.onresult?.({resultIndex:0,results:[{isFinal:false,length:1,0:{transcript:'Check stock',confidence:.97}}]}); }
+        stop() {
+          this.onresult?.({resultIndex:0,results:[{isFinal:true,length:1,0:{transcript:'Check stock for milk',confidence:.97}}]});
+          queueMicrotask(()=>this.onend?.());
+        }
+        abort() {}
+      }
+      Object.defineProperty(window,'SpeechRecognition',{value:TestRecognition,configurable:true});
+    });
+    const page=await context.newPage();
+    await page.goto((process.env.KADAI_E2E_URL||'http://localhost:3000')+'/app/voice');
+    await page.getByRole('button',{name:'Tap to speak',exact:true}).click();
+    await expect(page.getByText('Check stock',{exact:true})).toBeVisible();
+    await expect.poll(()=>page.locator('.audio-wave i').evaluateAll(nodes=>
+      nodes.some(node=>parseFloat((node as HTMLElement).style.height)>3.5))).toBe(true);
+    await page.getByRole('button',{name:'Stop listening',exact:true}).click();
+    await expect(page.getByText('Milk has 4 saleable units.',{exact:true})).toBeVisible();
+    expect(await page.evaluate(()=>(window as Window & {testStream?:MediaStream}).testStream?.getTracks().every(track=>track.readyState==='ended'))).toBe(true);
+  } finally { await browser.close(); }
 });
 
 test('offline typed draft and previously approved action synchronize once',async({context,page})=>{
@@ -156,15 +197,96 @@ test('offline typed draft and previously approved action synchronize once',async
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading',{level:1,name:'Voice Studio'})).toBeVisible();
+  await page.getByRole('link',{name:'Inventory',exact:true}).first().click();
+  await expect(page.getByRole('heading',{level:1,name:'Inventory'})).toBeVisible();
+  await expect(page.getByText(/The network is unavailable/)).toBeVisible();
   await context.setOffline(false);
   expect((await dashboard(page)).missed_revenue).toBe(6000);
 });
 
 test('interactive OpenAPI and PWA assets are same-origin',async({page})=>{
   await page.goto('/api/docs');
-  await expect(page.getByText('KadaiMind AI',{exact:true}).first()).toBeVisible();
-  await expect(page.getByText('/api/health',{exact:true}).first()).toBeVisible();
+  await expect(page.getByRole('heading',{name:/^KadaiMind AI/})).toBeVisible();
+  await expect(page.getByRole('link',{name:'/api/health',exact:true})).toBeVisible();
   for(const url of ['/manifest.webmanifest','/icons/kadai-192.png','/icons/kadai-512.png','/icons/kadai-maskable.png']){
     expect((await page.request.get(url)).ok(),url).toBeTruthy();
   }
+});
+
+test('catalog add, stock receipt, custom alias and batch damage are functional',async({page})=>{
+  await boot(page,'/app/inventory');
+  await page.getByRole('button',{name:'Add product',exact:true}).click();
+  let dialog=page.getByRole('dialog');
+  for(const [label,value] of [['Product','Lime Juice'],['Category','Beverages'],['Brand','Kadai Fresh'],['Size','250 ml'],['Unit','bottle'],['Selling price (₹)','30'],['Unit cost (₹)','20']]){
+    await dialog.getByLabel(label,{exact:true}).fill(value);
+  }
+  await dialog.getByRole('button',{name:'Save',exact:true}).click();
+  const item=page.getByRole('row').filter({hasText:'Lime Juice'}).first();
+  await expect(item).toBeVisible();
+  await item.getByRole('button',{name:'Update stock',exact:true}).click();
+  await dialog.getByRole('spinbutton',{name:'Quantity',exact:true}).fill('5');
+  await dialog.getByRole('button',{name:'Review actions',exact:true}).click();
+  await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect(item.getByText('5 bottle',{exact:true})).toBeVisible();
+  await item.getByRole('button',{name:'Add alias',exact:true}).click();
+  await dialog.getByRole('textbox',{name:'Local product name',exact:true}).fill('nimbu drink');
+  await dialog.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  const batch=page.getByRole('row').filter({hasText:'Lime Juice'}).filter({has:page.getByRole('button',{name:'Record stock loss'})});
+  await batch.getByRole('button',{name:'Record stock loss'}).click();
+  await dialog.getByRole('spinbutton',{name:'Quantity',exact:true}).fill('2');
+  await dialog.getByRole('button',{name:'Review actions',exact:true}).click();
+  await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect(item.getByText('3 bottle',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Voice Studio',exact:true}).first().click();
+  await textCommand(page,'Check stock for nimbu drink.');
+  await expect(page.getByText('Lime Juice has 3 saleable units.',{exact:true})).toBeVisible();
+});
+
+test('credit payment, briefing, simulator and required reset confirmation',async({page})=>{
+  await boot(page,'/app/credit');
+  const before=await dashboard(page);
+  await page.getByRole('button',{name:'Repayment',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel('Customer',{exact:true}).fill('Ravi');
+  await dialog.getByRole('spinbutton',{name:'Amount (₹)',exact:true}).fill('100');
+  await dialog.getByRole('button',{name:'Review actions',exact:true}).click();
+  await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(async()=>(await dashboard(page)).credit).toBe(before.credit-10000);
+  expect((await dashboard(page)).sales).toBe(before.sales);
+  await page.getByRole('link',{name:'What-if Simulator',exact:true}).first().click();
+  await page.getByRole('combobox',{name:'Product',exact:true}).selectOption({label:'Milk'});
+  await page.getByRole('button',{name:'Run simulation'}).click();
+  await expect(page.getByText('10 units at ₹25.',{exact:false})).toBeVisible();
+  expect(await dashboard(page)).toEqual({...before,credit:before.credit-10000});
+  await page.getByRole('link',{name:'Overview',exact:true}).first().click();
+  await page.getByRole('button',{name:'Daily briefing',exact:true}).click();
+  await expect(page.getByText(/Recorded sales .+ Outstanding credit/)).toBeVisible();
+  await page.getByRole('link',{name:'Settings',exact:true}).first().click();
+  await page.getByRole('button',{name:'Reset demo data',exact:true}).click();
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  expect((await dashboard(page)).credit).toBe(before.credit-10000);
+  await page.getByRole('button',{name:'Reset demo data',exact:true}).click();
+  await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(async()=>(await dashboard(page)).credit).toBe(before.credit);
+});
+
+test('recorded supplier purchase and recommendation decision are reviewable',async({page})=>{
+  await boot(page,'/app/suppliers');
+  await page.getByRole('button',{name:'Supplier purchase',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByRole('combobox',{name:'Product',exact:true}).selectOption({label:'Rice'});
+  await dialog.getByRole('textbox',{name:'Supplier',exact:true}).fill('Kaveri Wholesale');
+  await dialog.getByRole('spinbutton',{name:'Quantity',exact:true}).fill('2');
+  await dialog.getByRole('spinbutton',{name:'Unit cost (₹)',exact:true}).fill('52');
+  await dialog.getByRole('button',{name:'Review actions',exact:true}).click();
+  await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect(page.getByRole('row').filter({hasText:'Kaveri Wholesale'}).filter({hasText:'Rice'}).getByText('₹52',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Business Insights',exact:true}).first().click();
+  const suggestion=page.locator('.insight').filter({has:page.getByRole('heading',{name:'Restock Milk',exact:true})});
+  await suggestion.getByRole('button',{name:'Dismiss',exact:true}).click();
+  await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect(suggestion).toHaveCount(0);
+  await page.getByRole('checkbox',{name:'View all'}).check();
+  await expect(suggestion.getByText('Dismissed',{exact:true})).toBeVisible();
 });

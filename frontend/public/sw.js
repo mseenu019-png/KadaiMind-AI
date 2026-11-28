@@ -1,5 +1,6 @@
 const version = 'kadai-shell-v1';
 const shell = ['/', '/manifest.webmanifest', '/icons/kadai.svg', '/icons/kadai-192.png', '/icons/kadai-512.png', '/icons/kadai-maskable.png', '/images/kirana.webp'];
+const appChunks = [] /* app chunks */;
 
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(version);
@@ -8,7 +9,7 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   const html = await response.clone().text();
   const assets = Array.from(html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g), match => match[1]);
   await cache.put('/', response);
-  await cache.addAll([...shell.slice(1), ...assets]);
+  await cache.addAll([...new Set([...shell.slice(1), ...assets, ...appChunks])]);
   await self.skipWaiting();
 })()));
 

@@ -2,16 +2,16 @@ import type { Language } from './i18n';
 
 export type Period = 'today' | 'week' | 'month';
 export type Source = 'typed' | 'speech' | 'demo';
-export type Kind = 'demand' | 'sale' | 'credit' | 'repayment' | 'inventory' | 'stock_update' | 'purchase' | 'reminder' | 'recovery' | 'undo' | 'decision';
+export type Kind = 'demand' | 'sale' | 'credit' | 'repayment' | 'inventory' | 'stock_update' | 'purchase' | 'reminder' | 'recovery' | 'undo' | 'decision' | 'waste';
 export type Status = 'pending' | 'confirmed' | 'cancelled' | 'reversed';
 export interface Shop {
-  name: string; kind: string; demo: boolean; language: Language; theme: 'light' | 'dark'; quick_voice: boolean; queue_scope: string;
+  name: string; kind: string; demo: boolean; language: Language; theme: 'light' | 'dark'; quick_voice: boolean; queue_scope: string; enhanced_ai: boolean;
 }
 export interface Draft {
   kind: Kind; product_id?: number; product_name?: string; customer?: string; customer_id?: number;
   customer_choices?: {id: number; name: string}[]; quantity?: number; customers?: number; stock_target?: number;
   reason?: string; amount?: number; cost?: number; price?: number; supplier?: string; due?: string;
-  expires?: string; demand_id?: number; accepted?: boolean; target?: string; uncertain?: boolean;
+  expires?: string; demand_id?: number; batch_id?:number; waste_state?:'expired'|'damaged'; accepted?: boolean; target?: string; uncertain?: boolean;
   key?: string; state?: 'accepted' | 'dismissed';
 }
 export interface Operation {

@@ -11,7 +11,7 @@ import { inr } from './format.mjs';
 export const kinds: Record<Kind, string> = {
   demand:'Unmet demand', sale:'Sale', credit:'Credit', repayment:'Repayment', inventory:'Receive stock',
   stock_update:'Stock correction', purchase:'Supplier purchase', reminder:'Purchase reminder', recovery:'Substitute sale',
-  undo:'Reverse action', decision:'Recommendation',
+  undo:'Reverse action', decision:'Recommendation', waste:'Record stock loss',
 };
 export const statuses: Record<Status, string> = { pending:'Pending', confirmed:'Confirmed', cancelled:'Cancelled', reversed:'Reversed' };
 export const reasons: Record<string, string> = { stockout:'Out of stock', brand:'Brand unavailable', size:'Size unavailable', price:'Price rejected', not_stocked:'Not stocked' };

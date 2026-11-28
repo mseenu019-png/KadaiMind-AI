@@ -7,6 +7,9 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-sqlite:////data/kadaimind.db}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      KADAI_AI_BASE_URL: ${KADAI_AI_BASE_URL:-}
+      KADAI_AI_MODEL: ${KADAI_AI_MODEL:-}
+      KADAI_AI_API_KEY: ${KADAI_AI_API_KEY:-}
     volumes:
       - kadaimind_db:/data
     healthcheck:

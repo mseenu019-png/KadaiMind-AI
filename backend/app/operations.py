@@ -65,6 +65,12 @@ def missing_fields(draft):
         for field in ("product_id", "demand_id", "quantity", "accepted"):
             if getattr(draft, field) is None:
                 fields.append(field)
+    if draft.kind == "waste":
+        if draft.product_id is None:
+            fields.append("product_name")
+        for field in ("batch_id", "quantity", "waste_state"):
+            if getattr(draft, field) is None:
+                fields.append(field)
     if draft.kind == "undo" and not draft.target:
         fields.append("target")
     if draft.kind == "decision" and not draft.key:
@@ -204,6 +210,21 @@ def apply(db, shop_id, draft):
     if kind == "inventory":
         batch = new_batch(db, product, draft.quantity, draft.cost or product.cost, draft.expires)
         return {"batch_id": batch.id, "quantity": draft.quantity, "product": product.name}
+    if kind == "waste":
+        origin = db.scalar(select(Batch).join(Product).where(
+            Batch.id == draft.batch_id, Product.shop_id == shop_id, Batch.reversed.is_(False), Batch.status == "active"))
+        require(origin and origin.quantity >= draft.quantity, "That batch or quantity is no longer available.")
+        require(product and origin.product_id == product.id, "That batch does not belong to the selected product.")
+        if draft.waste_state == "expired":
+            require(origin.expires and origin.expires < business_day(), "Only a batch past its expiry date can be marked expired.")
+        origin.quantity -= draft.quantity
+        writeoff = Batch(product_id=origin.product_id, quantity=draft.quantity, cost=origin.cost,
+                         purchased=origin.purchased, expires=origin.expires, status=draft.waste_state)
+        db.add(writeoff)
+        db.flush()
+        return {"batch_id":writeoff.id, "quantity":draft.quantity, "status":draft.waste_state,
+                "value":origin.cost*draft.quantity if origin.cost is not None else None,
+                "allocations":[{"batch_id":origin.id,"quantity":draft.quantity}]}
     if kind == "stock_update":
         before = sum(b.quantity for b in active_batches(db, product))
         difference = draft.stock_target-before

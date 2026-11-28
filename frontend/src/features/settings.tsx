@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CirclePlay, DatabaseBackup, Mic, ShieldCheck, Trash2, WifiOff } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, errorMessage } from '../api';
-import { BriefingButton } from '../dashboard';
+import { BriefingButton } from '../briefing';
 import { localize } from '../i18n';
 import { removeJob } from '../offline';
 import { useApp } from '../state';

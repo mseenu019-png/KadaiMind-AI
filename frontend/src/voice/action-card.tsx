@@ -18,6 +18,8 @@ export function draftSummary(draft: Draft, t: (key:string)=>string) {
   if (draft.reason) values.push(t(reasons[draft.reason] || draft.reason));
   if (draft.accepted !== undefined) values.push(t(draft.accepted ? 'Customer accepted' : 'Customer declined'));
   if (draft.state) values.push(t(draft.state==='accepted'?'Accepted':'Dismissed'));
+  if (draft.waste_state) values.push(t(draft.waste_state==='damaged'?'Damaged':'Expired'));
+  if (draft.batch_id) values.push(t('Batch')+' #'+draft.batch_id);
   return values.filter(Boolean).join(' · ');
 }
 
@@ -29,7 +31,7 @@ const editable: Partial<Record<Kind,string[]>> = {
   demand:['product_name','quantity'], sale:['product_name','quantity'], credit:['customer','amount','due'],
   repayment:['customer','amount'], inventory:['product_name','quantity','cost','expires'],
   stock_update:['product_name','stock_target'], purchase:['product_name','quantity','supplier','cost','expires'],
-  reminder:['product_name','quantity','due'], recovery:['quantity'],
+  reminder:['product_name','quantity','due'], recovery:['quantity'], waste:['quantity'],
 };
 const moneyFields=['amount','cost','price'];
 const numbers=['quantity','stock_target','customer_id'];

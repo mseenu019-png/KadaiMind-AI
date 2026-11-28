@@ -13,9 +13,10 @@ from .database import Base, DATABASE_URL, make_engine, session_factory, transact
 from .models import Audit, Demand, Operation, Preference, Product, ProductAlias, Shop, VoiceSession
 from .operations import BusinessError, apply, audit, owned, require
 from .parser import normalized
+from .providers import configured_provider
 from .schemas import (AddAlias, AddProduct, Confirm, Draft, Interpret, Onboarding, Patch, Preferences,
                       Prepare, Selection, Simulation)
-from .voice import adjust, answer, create_op, create_session, interpret_request, view
+from .voice import adjust, answer, catalog_words, create_op, create_session, interpret_request, view
 
 COOKIE = "kadai_shop"
 PERIOD = "^(today|week|month)$"
@@ -24,6 +25,7 @@ PERIOD = "^(today|week|month)$"
 def create_app(database_url=DATABASE_URL):
     engine = make_engine(database_url)
     factory = session_factory(engine)
+    provider = configured_provider()
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -79,7 +81,8 @@ def create_app(database_url=DATABASE_URL):
     def shop_view(db, shop):
         pref = db.get(Preference, shop.id)
         return {"name":shop.name, "kind":shop.kind, "demo":shop.demo, "language":pref.language,
-                "theme":pref.theme, "quick_voice":pref.quick_voice, "queue_scope":queue_scope(shop.id)}
+                "theme":pref.theme, "quick_voice":pref.quick_voice, "queue_scope":queue_scope(shop.id),
+                "enhanced_ai":provider is not None}
 
     def op_for(db, shop_id, op_id):
         op = db.scalar(select(Operation).join(VoiceSession).where(Operation.id == str(op_id), VoiceSession.shop_id == shop_id))
@@ -238,7 +241,17 @@ def create_app(database_url=DATABASE_URL):
     @app.post("/api/voice/interpret")
     def interpret(payload: Interpret, shop=Depends(active_shop), db=Depends(database)):
         with transaction(db, shop.id):
-            return interpret_request(db, shop.id, payload)
+            first_request = db.get(VoiceSession, str(payload.request_id)) is None
+            result = interpret_request(db, shop.id, payload)
+        if (provider and first_request and payload.allow_external_ai and payload.source == "typed"
+                and not payload.session_id and not result["operations"] and not result["queries"]):
+            aliases, _ = catalog_words(db, shop.id)
+            query = provider.suggest_query(payload.transcript, aliases)
+            if query:
+                result["queries"] = [answer(Snapshot(db, shop.id), query, payload.language)]
+                result["warnings"] = []
+                result["mode"] = "enhanced-read-only"
+        return result
 
     @app.get("/api/voice/pending")
     def pending_voice(shop=Depends(active_shop), db=Depends(database)):

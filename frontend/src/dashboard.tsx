@@ -1,37 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, AudioLines, Boxes, CircleStop, Mic, ReceiptText, Sparkles, TrendingUp, Volume2, Wallet } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, AudioLines, Boxes, Mic, ReceiptText, Sparkles, TrendingUp, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { api, errorMessage } from './api';
+import { BriefingButton } from './briefing';
 import { TrendChart } from './charts';
 import { businessDate, inr } from './format.mjs';
 import { insightCopy } from './insight-copy';
 import { useApp, useResource } from './state';
-import type { Dashboard, Insight, Period, QueryAnswer, Transaction } from './types';
+import type { Dashboard, Insight, Period, Transaction } from './types';
 import { DataState, DetailLink, Empty, kinds, Metric, PageTitle, Panel, PeriodSelect, Pill } from './ui';
-import { useSpeak } from './voice/speech';
 
 function greeting() {
   const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Asia/Kolkata'}).format(new Date()));
   return hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
 }
-export function BriefingButton({ outline=false }: {outline?:boolean}) {
-  const { t,language,inform,online }=useApp();
-  const {speak,stop,speaking,supported}=useSpeak(language);
-  const [busy,setBusy]=useState(false);
-  const [text,setText]=useState('');
-  async function play() {
-    if(speaking){stop();return;}
-    setBusy(true);
-    try {
-      const result=await api<QueryAnswer>('/briefing');
-      setText(result.text);
-      if (supported) speak(result.text);
-    }catch(reason){inform(errorMessage(reason),'error');}finally{setBusy(false);}
-  }
-  return <div className="briefing-wrap"><button className={`btn ${outline?'btn-outline':'btn-surface'}`} onClick={()=>void play()} disabled={busy||!online}>{speaking?<CircleStop size={18}/>:<Volume2 size={18}/>}
-    {t(speaking?'Stop speaking':'Daily briefing')}</button>{text&&<div className="briefing-popover" role="status"><p>{text}</p><button type="button" className="btn btn-text btn-small" onClick={()=>setText('')}>{t('Cancel')}</button></div>}</div>;
-}
-
 export function ActivityList({ items }: {items:Transaction[]}) {
   const { t }=useApp();
   if(!items.length)return <Empty/>;
@@ -48,7 +29,7 @@ export function Decision({ item }: {item?:Insight}) {
     {copy&&<DetailLink to={to}>{t(to==='/app/planner'?'Open purchase planner':'View all')}</DetailLink>}</div></section>;
 }
 
-export function DashboardPage() {
+export default function DashboardPage() {
   const {t,shop}=useApp();
   const [period,setPeriod]=useState<Period>('today');
   const state=useResource<Dashboard>('/dashboard?period='+period);

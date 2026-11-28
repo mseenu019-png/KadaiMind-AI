@@ -10,7 +10,7 @@ Quantity = Annotated[int, Field(strict=True, ge=1, le=10_000)]
 Money = Annotated[int, Field(strict=True, ge=1, le=100_000_000)]
 Reason = Literal["stockout", "brand", "size", "price", "not_stocked"]
 Kind = Literal["demand", "sale", "credit", "repayment", "inventory", "stock_update", "purchase",
-               "reminder", "recovery", "undo", "decision"]
+               "reminder", "recovery", "undo", "decision", "waste"]
 
 
 class StrictModel(BaseModel):
@@ -24,6 +24,7 @@ class Interpret(StrictModel):
     request_id: UUID
     uncertain: bool = False
     session_id: UUID | None = None
+    allow_external_ai: bool = False
 
 
 class Draft(StrictModel):
@@ -44,6 +45,8 @@ class Draft(StrictModel):
     due: date | None = None
     expires: date | None = None
     demand_id: int | None = Field(default=None, gt=0)
+    batch_id: int | None = Field(default=None, gt=0)
+    waste_state: Literal["expired", "damaged"] | None = None
     accepted: bool | None = None
     target: UUID | None = None
     uncertain: bool = False
