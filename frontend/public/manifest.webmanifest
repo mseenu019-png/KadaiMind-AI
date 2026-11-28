@@ -1,0 +1,14 @@
+{
+  "name": "KadaiMind AI",
+  "short_name": "KadaiMind",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f5ec",
+  "theme_color": "#123c32",
+  "icons": [
+    {"src": "/icons/kadai-192.png", "type": "image/png", "sizes": "192x192"},
+    {"src": "/icons/kadai-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any"},
+    {"src": "/icons/kadai-maskable.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable"}
+  ]
+}
