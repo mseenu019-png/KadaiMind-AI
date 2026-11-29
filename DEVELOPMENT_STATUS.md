@@ -12,4 +12,6 @@
 
 Voice Studio shows the product’s live stock and price beside the conversation. It answers stock follow-ups from the catalog, asks whether an unclear order means a sale or a restock reminder, and checks relative selling-price changes before confirmation. Owners can edit recognized words or answer a price clarification in the conversation. Confirmed entries appear on the dashboard, including when it is open in a separate tab.
 
-See [test report](docs/test-report.md) for executed checks and environment limits. Real-microphone recognition quality remains unmeasured. Android packaging, integrated Whisper audio, hosted production deployment and account recovery are outside this prototype. The [submission checklist](docs/submission-checklist.md) tracks public publication.
+The hosted demo image and Render Blueprint support a same-origin web service with PostgreSQL. The hosted image passed the browser suite locally. Public deployment is pending Render account access.
+
+See [test report](docs/test-report.md) for executed checks and environment limits. Real-microphone recognition quality remains unmeasured. Android packaging, integrated Whisper audio and account recovery are outside this prototype. The [submission checklist](docs/submission-checklist.md) tracks public publication.

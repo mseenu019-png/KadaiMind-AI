@@ -1,5 +1,11 @@
 # Verification report
 
+## Hosted container with PostgreSQL on November 29, 2026
+
+- The single-container Docker image built successfully and served the frontend, app routes, and API on one origin. The API health check queried a disposable PostgreSQL 16 database. An unknown API route returned HTTP 404.
+- All 13 Playwright browser tests passed against the hosted image and PostgreSQL. The local backend and frontend utility suites passed 27 and 4 tests respectively.
+- The public GitHub repository contains the Render Blueprint. Verification of a public site depends on completing Render account sign-in and deployment.
+
 ## Stock follow-ups, voice prices and dashboard on November 29, 2026
 
 - In a fresh local demo, API replies for the stock question, demand follow-up, ambiguous order and Tamil price request took 35–189 ms. One open-ended reply from the installed Ollama model took about 49 seconds in the same check.

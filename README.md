@@ -18,6 +18,12 @@ Open **[http://localhost:3000](http://localhost:3000)**. The first build uses th
 
 Use `docker compose ps` to check status and `docker compose logs api web` to inspect startup. The same-origin API is documented at [localhost:3000/api/docs](http://localhost:3000/api/docs). The machine-readable spec is at `/api/openapi.json`.
 
+## Hosted demo
+
+The root Dockerfile serves the frontend and FastAPI on one origin. Use the [Render Blueprint](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fmseenu019-png%2FKadaiMind-AI) to provision the free web service and PostgreSQL together. The web service uses HTTPS session cookies and checks database connectivity at `/api/health`.
+
+The hosted build uses the built-in shop assistant for stock, prices and reviewed updates. Local Docker Compose can use Ollama for general conversation.
+
 ## Talk naturally in Voice Studio
 
 Open **Voice Studio**, click **Speak**, talk normally, and stop when you are done. Clear transcripts send automatically. Turn on **Review words before sending** to read and edit each transcript first. If the browser flags an uncertain number, the transcript opens for review. You can also type a message.
