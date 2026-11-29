@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertCircle, Check, ClipboardList, Pencil, Volume2, X } from 'lucide-react';
-import { inr, toPaise } from '../format.mjs';
+import { businessDate, inr, toPaise } from '../format.mjs';
 import { useApp } from '../state';
 import type { Draft, Kind, Operation } from '../types';
 import { formValues, kinds, Pill, reasons, statuses } from '../ui';
@@ -36,9 +36,9 @@ const editable: Partial<Record<Kind,string[]>> = {
 const moneyFields=['amount','cost','price'];
 const numbers=['quantity','stock_target','customer_id'];
 
-export function ActionCard({ operation:o, busy, onSave, onConfirm, onCancel, onSpeak }: {
+export function ActionCard({ operation:o, busy, onSave, onConfirm, onCancel, onSpeak, detailed=false }: {
   operation: Operation; busy:boolean; onSave:(operation:Operation, values:Record<string, unknown>)=>Promise<void>;
-  onConfirm:(operation:Operation)=>void; onCancel:(operation:Operation)=>void; onSpeak?:(message:string)=>void;
+  onConfirm:(operation:Operation)=>void; onCancel:(operation:Operation)=>void; onSpeak?:(message:string)=>void; detailed?:boolean;
 }) {
   const { t }=useApp();
   const [editing,setEditing]=useState(false);
@@ -47,9 +47,19 @@ export function ActionCard({ operation:o, busy, onSave, onConfirm, onCancel, onS
   const estimates=o.result || o.preview;
   const fields=Array.from(new Set([...(editing?editable[o.kind]||[]:[]),...o.missing])).filter(field=>field in labels && !(field==='customer' && o.data.customer_choices));
   const summary=o.preview.target_data?draftSummary(o.preview.target_data,t):draftSummary(o.data,t);
-  return <article className={`action-card action-${o.status}`} aria-label={t(kinds[o.kind])}>
-    <header><span className="action-icon">{o.status==='confirmed'?<Check size={19}/>:<ClipboardList size={19}/>}</span><div><h3>{t(kinds[o.kind])}{o.preview.target_kind ? ' · '+t(kinds[o.preview.target_kind]) : ''}</h3><p>{summary || t('Review actions')}</p></div>
+  const data=o.preview.target_data||o.data;
+  const details=[
+    ['Product',data.product_name],['Customer',data.customer],['Quantity',data.quantity],
+    ['Customer count',data.customers],['New stock count',data.stock_target],
+    ['Amount (₹)',data.amount==null?null:inr(data.amount)],['Unit cost (₹)',data.cost==null?null:inr(data.cost)],
+    ['Reason',data.reason?t(reasons[data.reason]||data.reason):null],['Supplier',data.supplier],
+    ['Due date',data.due?businessDate(data.due):null],['Expiry date',data.expires?businessDate(data.expires):null],
+  ].filter(([,value])=>value!=null);
+  return <article className={`action-card action-${o.status}${detailed?' action-detailed':''}`} aria-label={t(kinds[o.kind])}>
+    <header><span className="action-icon">{o.status==='confirmed'?<Check size={19}/>:<ClipboardList size={19}/>}</span><div><h3>{t(kinds[o.kind])}{o.preview.target_kind ? ' · '+t(kinds[o.preview.target_kind]) : ''}</h3>{(!detailed||!details.length)&&<p>{summary || t('Review actions')}</p>}</div>
       <Pill color={o.status==='confirmed'?'green':o.missing.length && isPending?'amber':'neutral'}>{t(statuses[o.status])}</Pill></header>
+    {detailed&&details.length>0&&<dl className="draft-facts">{details.map(([label,value])=>
+      <div key={String(label)}><dt>{t(String(label))}</dt><dd>{value}</dd></div>)}</dl>}
     {o.question && isPending && <div className="action-question"><AlertCircle size={16}/><strong>{o.question}</strong>{onSpeak && <button className="icon-btn" type="button" onClick={()=>onSpeak(o.question!)} aria-label={t('Read aloud')}><Volume2 size={16}/></button>}</div>}
     {isPending && o.data.uncertain && <p className="muted">{t('That number needs a second look. Check the amount or quantity before confirming.')}</p>}
     {estimates.estimated_revenue != null && <div className="action-estimates"><div><small>{t('Estimated missed revenue')}</small><strong>{inr(estimates.estimated_revenue)}</strong></div><div><small>{t('Estimated missed gross profit')}</small><strong>{inr(estimates.estimated_profit)}</strong></div></div>}

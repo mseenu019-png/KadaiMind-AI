@@ -39,7 +39,7 @@ export function ShopShell() {
     <aside className={'sidebar '+(menu?'sidebar-open':'')} aria-label="Shop navigation">
       <div className="sidebar-brand"><Brand to="/app" dark/><button className="icon-btn sidebar-close" onClick={()=>setMenu(false)} aria-label="Close navigation"><X size={23}/></button></div>
       <div className="sidebar-shop"><span className="shop-icon"><Store size={20}/></span><div><strong>{shop.name}</strong><span>{shop.demo?t('Demo shop'):t('Shop profile')}</span></div></div>
-      <nav className="side-links"><p>{t('Dashboard')}</p>{nav.slice(0,5).map(navLink)}<p>{t('Business Insights')}</p>{nav.slice(5,12).map(navLink)}<p>{t('More')}</p>{nav.slice(12).map(navLink)}</nav>
+      <nav className="side-links"><p>{t('Everyday tasks')}</p>{nav.slice(0,5).map(navLink)}<p>{t('Records and reports')}</p>{nav.slice(5,12).map(navLink)}<p>{t('Help and settings')}</p>{nav.slice(12).map(navLink)}</nav>
       <Link to="/" className="side-home" aria-label="KadaiMind AI landing page">KadaiMind AI <small>·</small> Home</Link>
     </aside>
     {menu && <button className="sidebar-backdrop" onClick={()=>setMenu(false)} aria-label="Close navigation"/>}

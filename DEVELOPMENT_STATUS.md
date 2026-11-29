@@ -10,4 +10,6 @@
 
 ## Verification and remaining scope
 
+Voice Studio now uses a single conversation view, lets owners edit recognized words, and supports open-ended replies with locally installed Ollama. The overview groups all existing numbers and reports by purpose. See the latest verification entry for tested examples and local model behavior.
+
 See [test report](docs/test-report.md) for executed checks and environment limits. Real-microphone recognition quality remains unmeasured. Android packaging, integrated Whisper audio, hosted production deployment and account recovery are outside this prototype. The [submission checklist](docs/submission-checklist.md) tracks public publication.

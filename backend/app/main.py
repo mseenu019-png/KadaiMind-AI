@@ -8,6 +8,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 
 from .analytics import Snapshot
+from .conversation import basic_reply, configured_conversation, conversation_facts, evidence_values
 from .catalog import clear_demo, create_shop
 from .database import Base, DATABASE_URL, make_engine, session_factory, transaction
 from .models import Audit, Demand, Operation, Preference, Product, ProductAlias, Shop, VoiceSession
@@ -16,7 +17,7 @@ from .parser import normalized
 from .providers import configured_provider
 from .schemas import (AddAlias, AddProduct, Confirm, Draft, Interpret, Onboarding, Patch, Preferences,
                       Prepare, Selection, Simulation)
-from .voice import adjust, answer, catalog_words, create_op, create_session, interpret_request, view
+from .voice import adjust, answer, catalog_words, create_op, create_session, find_session, interpret_request, operations, view
 
 COOKIE = "kadai_shop"
 PERIOD = "^(today|week|month)$"
@@ -26,6 +27,7 @@ def create_app(database_url=DATABASE_URL):
     engine = make_engine(database_url)
     factory = session_factory(engine)
     provider = configured_provider()
+    local_ai = configured_conversation()
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -238,19 +240,53 @@ def create_app(database_url=DATABASE_URL):
         except ValueError as exc:
             raise BusinessError(str(exc)) from exc
 
+    @app.get("/api/voice/capabilities")
+    def voice_capabilities(_shop=Depends(active_shop)):
+        return {"conversation": bool(local_ai and local_ai.ready())}
+
     @app.post("/api/voice/interpret")
     def interpret(payload: Interpret, shop=Depends(active_shop), db=Depends(database)):
         with transaction(db, shop.id):
             first_request = db.get(VoiceSession, str(payload.request_id)) is None
             result = interpret_request(db, shop.id, payload)
+        unanswered = not result["operations"] and not result["queries"]
+        model = None
+        if local_ai and first_request and payload.converse and payload.source != "demo" and unanswered:
+            model = local_ai.installed_model()
+        if local_ai and model:
+            aliases, _ = catalog_words(db, shop.id)
+            facts = conversation_facts(db, shop.id, payload.transcript, aliases, payload.history)
+            # Release the read transaction while the model runs.
+            db.rollback()
+            generated = local_ai.respond(model, payload, facts)
+            if generated:
+                aliases, customers = catalog_words(db, shop.id)
+                suggested = [draft for item in generated.actions
+                             if (draft := evidence_values(item, payload.transcript, aliases, customers, payload.uncertain))]
+                db.rollback()
+                if suggested:
+                    with transaction(db, shop.id):
+                        session = find_session(db, shop.id, payload.request_id)
+                        if session and session.transcript == payload.transcript and not operations(db, session.id):
+                            result["operations"] = [view(db, create_op(db, session, draft, index), payload.language)
+                                                    for index, draft in enumerate(suggested)]
+                result["mode"] = "local-conversation"
+                if not generated.actions:
+                    result["reply"] = generated.reply
+                if result["operations"] or result.get("reply"):
+                    result["warnings"] = []
+                    return result
         if (provider and first_request and payload.allow_external_ai and payload.source == "typed"
-                and not payload.session_id and not result["operations"] and not result["queries"]):
+                and not payload.session_id and unanswered):
             aliases, _ = catalog_words(db, shop.id)
             query = provider.suggest_query(payload.transcript, aliases)
             if query:
                 result["queries"] = [answer(Snapshot(db, shop.id), query, payload.language)]
                 result["warnings"] = []
                 result["mode"] = "enhanced-read-only"
+                return result
+        if payload.converse and unanswered:
+            result["reply"] = basic_reply(payload.transcript, payload.language, bool(model))
         return result
 
     @app.get("/api/voice/pending")

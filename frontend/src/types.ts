@@ -21,8 +21,8 @@ export interface Operation {
   result: {estimated_revenue?: number | null; estimated_profit?: number | null; balance?: number; revenue?: number; product?: string; [key: string]: unknown} | null;
 }
 export type Selection = Pick<Operation, 'id' | 'version'>;
-export interface QueryAnswer { type: 'briefing' | 'stock' | 'plan' | 'suppliers'; text: string; budget?: number; product_id?:number|null; quantity?:number|null }
-export interface VoiceSession {id: string; language: Language; source: Source; transcript: string; operations: Operation[]; queries: QueryAnswer[]; warnings: string[]; mode: string }
+export interface QueryAnswer { type: 'briefing' | 'stock' | 'plan' | 'suppliers' | 'metric'; text: string; budget?: number; product_id?:number|null; quantity?:number|null }
+export interface VoiceSession {id: string; language: Language; source: Source; transcript: string; operations: Operation[]; queries: QueryAnswer[]; warnings: string[]; mode: string; reply?:string }
 export interface Product {
   id: number; name: string; category: string; brand: string; size: string; unit: string; price: number | null;
   cost: number | null; low_stock: number; shelf_days: number; lead_days: number; stock: number;

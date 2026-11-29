@@ -24,20 +24,20 @@ SCALES = {"hundred":100,"thousand":1000,"lakh":100000,"sau":100,"hazaar":1000,"�
           "हज़ार":1000,"हजार":1000,"nooru":100,"aayiram":1000,"நூறு":100,"ஆயிரம்":1000}
 WORDS = ONES | TENS | REGIONAL | SCALES
 NUMBER = re.compile(r"(?<![\w.])[-−]?\d(?:[\d,]*\d)?(?:\.\d+)?|[^\W\d_][\w\u0900-\u097f\u0b80-\u0bff]*", re.UNICODE)
-UNITS = r"packets?|pouches?|litres?|liters?|bottles?|kg|kilos?|kilograms?|loaves?|loaf|bars?|pieces?|pcs|units?|eggs?|பாக்கெட்டுகள்?|பாக்கெட்|லிட்டர்|கிலோ|पैकेट|पैकेटों|किलो|लीटर|बोतल"
+UNITS = r"packs?|packets?|cartons?|pouches?|litres?|liters?|bottles?|kg|kilos?|kilograms?|loaves?|loaf|bars?|pieces?|pcs|units?|eggs?|பாக்கெட்டுகள்?|பாக்கெட்|லிட்டர்|கிலோ|पैकेट|पैकेटों|किलो|लीटर|बोतल"
 PEOPLE = r"customers?|people|persons?|peru|per|பேர்|வாடிக்கையாளர்கள்|customers-ku|grahak|log|ग्राहक|ग्राहकों|लोग|लोगों"
 CURRENCY = r"rupees?|rs\.?|rupaye|rupay|rooba|roobai|ruba|ரூபாய்|रुपये|रुपए|रुपया|रुपए"
 MONEY_FIRST = r"₹\s*|(?:rs\.?|inr)\s+"
 ALIAS_BODY = r"\w\u0900-\u097f\u0b80-\u0bff"
 SALES = r"sold|sale|sell|vithen|vithuten|விற்றேன்|விற்பனை|becha|beche|बेचे|बेचा"
-CREDIT = r"credit|kadan|kadanla|கடன்|udhar|udhaar|उधार"
-REPAY = r"repaid|repay|repayment|return(?:ed)?|settled|paid back|thiruppi|திருப்பி|wapas|वापस|चुकाया"
+CREDIT = r"credit|kadan|kadanla|கடன்|udhar|udhaar|उधार|owes|on (?:his|her|their|the) tab|pay me later|pay later"
+REPAY = r"repaid|repay|repayment|return(?:ed)?|settled|paid (?:me )?back|paid (?:toward|off)|thiruppi|திருப்பி|wapas|वापस|चुकाया"
 REASONS = {
     "brand": r"wrong brand|brand unavailable|brand illa|பிராண்ட் இல்லை|ब्रांड नहीं",
     "size": r"wrong size|size unavailable|size illa|அளவு இல்லை|साइज़ नहीं",
     "price": r"price too high|too expensive|rejected price|vilai adhigam|விலை அதிகம்|महंगा|महँगा",
     "not_stocked": r"don't stock|do not stock|never stock|not stocked|we don't carry|we do not carry|वस्तु नहीं रखते",
-    "stockout": r"out of stock|stock illa|stock illai|no stock|sold out|unavailable|stock khatam|khatam|nahi tha|नहीं था|खत्म|ஸ்டாக் இல்ல[ைா]?|இருப்பு இல்லை|கையிருப்பு இல்லை|கிடைக்கவில்லை|இல்லை",
+    "stockout": r"out of stock|ran out|run out|nothing left|none left|didn't have(?: any| enough)?|did not have(?: any| enough)?|stock illa|stock illai|no stock|sold out|unavailable|stock khatam|khatam|nahi tha|नहीं था|खत्म|ஸ்டாக் இல்ல[ைா]?|இருப்பு இல்லை|கையிருப்பு இல்லை|கிடைக்கவில்லை|இல்லை",
 }
 
 CONFIRMS = {"yes","confirm","confirm all","save","save all","approve","okay confirm","seri","aama","ஆம்","உறுதி","சரி","हाँ","हां","पुष्टि","theek hai","haan"}
@@ -60,6 +60,15 @@ def normalized(value):
 
 def has(pattern, text):
     return bool(re.search(fr"(?<![{ALIAS_BODY}])(?:{pattern})(?![{ALIAS_BODY}])", text))
+
+
+def informational_question(text):
+    return bool(re.match(
+        r"(?:(?:hey|hi|please|so)[,\s]+)*(?:what\b|why\b|how\b|which\b|when\b|"
+        r"tell me\b|explain\b|(?:can|could|would) you (?:tell|explain|show|suggest)\b|"
+        r"(?:should|can|could|would) (?:i|we)\b|(?:did|does|have|has|is|are)\b|do (?:i|we|they|you)\b|"
+        r"if\b|(?:imagine|suppose)\b)", text,
+    ))
 
 
 def numbers(text):
@@ -121,16 +130,21 @@ def numbers(text):
         index += 1
 
 
+def has_currency(text, start, end):
+    return bool(re.match(fr"\s*(?:{CURRENCY})(?![{ALIAS_BODY}])", text[end:]) or re.search(fr"(?:{MONEY_FIRST})$", text[:start]))
+
+
 def money(text, bare=False):
     candidates = list(numbers(text))
     for start, end, value in candidates:
-        if re.match(fr"\s*(?:{CURRENCY})(?![{ALIAS_BODY}])", text[end:]) or re.search(fr"(?:{MONEY_FIRST})$", text[:start]):
+        if has_currency(text, start, end):
             if re.search(r"(?:^|\s)(?:minus|negative|माइनस|கழித்து)\s+$", text[:start]):
                 return None
             return valid_money(value)
     if bare and len(candidates) == 1:
-        start, _, value = candidates[0]
-        if not re.search(r"(?:^|\s)(?:minus|negative|माइनस|கழித்து)\s+$", text[:start]):
+        start, end, value = candidates[0]
+        if (not re.search(r"(?:^|\s)(?:minus|negative|माइनस|கழித்து)\s+$", text[:start])
+                and not re.match(fr"\s*(?:{UNITS}|{PEOPLE})(?![{ALIAS_BODY}])", text[end:])):
             return valid_money(value)
     return None
 
@@ -143,7 +157,8 @@ def valid_money(value):
 
 
 def count(text, target, bare=False, zero=False):
-    candidates = list(numbers(text))
+    candidates = [(start, end, number) for start, end, number in numbers(text)
+                  if not has_currency(text, start, end)]
     for _, end, number in candidates:
         if re.match(fr"\s*(?:{target})(?![{ALIAS_BODY}])", text[end:]):
             return valid_count(number, zero)
@@ -181,7 +196,8 @@ def customer_match(text, customers):
     captured = re.search(r"(?:\b(?:for|to|from)\s+)([^\W\d_]+)|^([^\W\d_]+)(?=\s+(?:\d|₹|owes|took))", text)
     if captured:
         name = captured.group(1) or captured.group(2)
-        if name not in WORDS and name not in {"record","add","paid","repay","credit"}:
+        if name not in WORDS and name not in {"record","add","paid","repay","credit","is","was","it","i","he",
+                                               "she","they","you","we","them","someone","customer","this","that"}:
             return {"customer": name.title()[:80]}
     return {}
 
@@ -201,10 +217,13 @@ def unknown_product(text):
     return None
 
 
-def split_commands(text):
-    intent = fr"(?:{SALES}|{CREDIT}|{REPAY}|{TOMORROW}|order|buy|add|check|record|compare|how|customer|remind|update|purchase|[\w-]+\s+\d)"
+def split_commands(text, aliases):
+    product_clause = "|".join(re.escape(alias) for alias in aliases if alias)
+    named_stockout = fr"|(?:{product_clause})\s+(?:(?:is|was|went|isn't|wasn't)\s+)?(?:out of stock|sold out|unavailable|had run out)" if product_clause else ""
+    intent = fr"(?:{SALES}|{CREDIT}|{REPAY}|{TOMORROW}|order|buy|add|check|record|compare|how|remind|update|purchase|[\w-]+\s+(?:\d|owes|paid|took|bought|repaid)|(?:we|i)\s+(?:sold|ran out|didn't have){named_stockout})"
     text = re.sub(fr"\band then\b|\bthen\b|\b(?:and|apram|aur)\s+(?={intent})", ";", text)
-    text = re.sub(fr",\s*(?={intent})", ";", text)
+    text = re.sub(fr",\s*(?={intent})", lambda matched: ";" if not (matched.start() > 0
+                  and text[matched.start()-1].isdigit() and text[matched.end():matched.end()+1].isdigit()) else matched.group(), text)
     return [part.strip(" ,") for part in re.split(r"(?<!\brs)\.(?=\s|$)|[;!?\n।]+", text) if part.strip(" ,")]
 
 
@@ -212,13 +231,32 @@ def interpret(text, aliases, customers, uncertain=False):
     result = Parsed()
     text = normalized(text).replace("’", "'")
     budget_hint = None
-    for part in split_commands(text)[:15]:
+    for part in split_commands(text, aliases)[:15]:
         part_uncertain = uncertain or (bool(re.search(r"\bor\b|அல்லது|या", part)) and len(list(numbers(part)))>1)
         product = product_match(part, aliases)
         quantity = count(part, UNITS, bare=True)
         account = has(CREDIT, part) or has(REPAY, part)
         reason = next((key for key, pattern in REASONS.items() if has(pattern, part)), None)
-        if reason:
+        question = informational_question(part)
+        if product and question and not has(r"why|how (?:can|could|do|should)|what (?:should|could)|suggest|improve|reduce|manage|tomorrow", part) and has(
+            r"stock|saleable|on (?:the )?shel(?:f|ves)|(?:still )?have|available|running low|out of|left", part
+        ):
+            result.queries.append({"type":"stock", **product})
+        elif question and has(r"how much|what(?:'s| is)|tell me (?:my|the)", part):
+            metric = ("credit" if has(r"owe|owes|owed|outstanding|credit|on the tab", part) else
+                      "gross_profit" if has(r"gross profit|profit|margin", part) else
+                      "sales" if has(r"sales|take in|bring in|till|turnover|sales made|sold|earn|made", part) else None)
+            if metric and not has(r"mean|works?|could|forecast|would|predict|should|cost|per|how do|price", part):
+                period = "week" if has(r"week|seven days|7 days", part) else "month" if has(r"month|30 days", part) else "today"
+                customer = customer_match(part, customers) if metric == "credit" else {}
+                if metric != "sales" or not product:
+                    result.queries.append({"type":"metric", "metric":metric, "period":period,
+                                           "customer_id":customer.get("customer_id")})
+                else:
+                    result.warnings.append(part)
+            else:
+                result.warnings.append(part)
+        elif reason and not account and not question:
             people = count(part, PEOPLE)
             quantity = count(part, UNITS, bare=people is None)
             if people and re.search(r"one each|one packet each|ஒவ்வொருவருக்கும்|एक एक", part):
@@ -229,17 +267,21 @@ def interpret(text, aliases, customers, uncertain=False):
             elif not product:
                 product = {"product_name": unknown_product(part)}
             result.drafts.append(Draft(kind="demand", **product, quantity=quantity, customers=people, reason=reason, uncertain=part_uncertain))
-        elif has(UNDO, part):
+        elif has(UNDO, part) and not question:
             result.drafts.append(Draft(kind="undo"))
         elif has(r"briefing|how is my business|how is business|business today|business eppadi|வியாபாரம் எப்படி|दुकान कैसी|व्यापार कैसा", part):
             result.queries.append({"type": "briefing"})
         elif has(r"compare suppliers|supplier comparison|supplier price|சப்ளையர் விலை|आपूर्तिकर्ता तुलना", part):
             result.queries.append({"type": "suppliers", **product})
-        elif has(r"what should i buy|purchase plan|budget|buy with|enna vaanganum|என்ன வாங்க|क्या खरीदूं|बजट", part):
+        elif has(r"what should i buy|purchase plan|budget|buy with|enna vaanganum|என்ன வாங்க|क्या खरीदूं|बजट", part) and not (
+            question and has(r"what does|what is a|mean|explain|why", part)
+        ):
             budget = money(part, bare=not product) or budget_hint
             result.queries.append({"type": "plan", "budget":budget, "quantity":count(part, UNITS), **product})
         elif has(r"check stock|stock check|how (?:much|many).*left|how much.*stock|stock irukka|stock kitna|இருப்பு எவ்வளவு|स्टॉक कितना|कितना स्टॉक", part):
             result.queries.append({"type": "stock", **product})
+        elif question or (reason and account):
+            result.warnings.append(part)
         elif account:
             kind = "repayment" if has(REPAY, part) else "credit"
             sale = product if quantity and has(SALES, part) and kind == "credit" else {}

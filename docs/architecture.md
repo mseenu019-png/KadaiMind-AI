@@ -42,6 +42,7 @@ The purchase planner ranks candidate restocks by demand, missed demand, margin a
 | `/api/forecast`, `/api/planner`, `/api/insights`, `/api/briefing` | Explainable decision support |
 | `/api/simulator` | Forecast-bounded what-if estimates |
 | `/api/voice/interpret`, `/api/voice/pending`, `/api/voice/prepare` | Transcripts, drafts and review queues |
+| `/api/voice/capabilities` | Reports availability of an installed local conversation model |
 | `/api/voice/operations/{id}`, `/api/voice/confirm`, `/api/voice/cancel` | Versioned edits, atomic confirmation and cancellation |
 
 ## Offline and privacy
@@ -54,7 +55,11 @@ Docker Compose builds a Python API container and a static Nginx frontend, expose
 
 ## Speech and optional integrations
 
-The default mode uses the browser Speech Recognition and Speech Synthesis APIs and the deterministic server parser. A local Whisper installation or a desktop dictation tool can enter its transcript in the Voice Studio text field. Whisper audio-to-text would run in that separate tool.
+The browser Speech Recognition and Speech Synthesis APIs provide capture and playback. Voice Studio gives the shopkeeper an editable transcript before sending by default. A local Whisper installation or desktop dictation tool can also enter text in the same field.
+
+For open-ended replies, the server uses the native Ollama chat API on a local endpoint. Compose uses `http://host.docker.internal:11434` by default and prefers `qwen3:4b`, with an existing `qwen3:latest` installation as fallback. Set `KADAI_LOCAL_AI_MODEL` to the exact name of an installed local model or set `KADAI_LOCAL_AI_URL` empty to disable the adapter. The app can start before a model is downloaded. [Ollama chat API](https://docs.ollama.com/api/chat)
+
+Each message goes through the scoped shop parser first. For open-ended questions, Ollama receives only recent conversation turns from the current view and relevant facts from that shop. For novel transaction wording, the adapter validates structured suggestions and checks quoted evidence against the latest message. It sends no execution tools to the model. Ordinary replies and suggestions never save business data, and confirmations still use the versioned confirmation endpoint. Browser transcription may use the browser provider’s speech service.
 
 For optional read-only AI routing, set `KADAI_AI_BASE_URL` (for example, `https://api.openai.com/v1`), `KADAI_AI_MODEL` and a backend-only `KADAI_AI_API_KEY` when required. Restart Compose. This deployer-controlled adapter uses the [Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create). Use a model that supports JSON-object output. An administrator can also point it to a trusted compatible HTTPS endpoint or a local endpoint at `host.docker.internal` from Docker Desktop.
 

@@ -2,12 +2,12 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
-export async function api<T>(path: string, method = 'GET', payload?: unknown, queueScope?: string): Promise<T> {
+export async function api<T>(path: string, method = 'GET', payload?: unknown, queueScope?: string, timeout = 18000): Promise<T> {
   const headers = new Headers();
   if (payload !== undefined) headers.set('Content-Type', 'application/json');
   if (queueScope) headers.set('X-Kadai-Queue-Scope', queueScope);
   const response = await fetch('/api' + path, {
-    method, credentials: 'same-origin', signal: AbortSignal.timeout(18000),
+    method, credentials: 'same-origin', signal: AbortSignal.timeout(timeout),
     headers,
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });

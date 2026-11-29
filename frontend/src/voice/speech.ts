@@ -60,9 +60,9 @@ export function useVoiceCapture(language: Language, onTranscript: (text: string,
     try { capture.current.stop(); } catch { abort(); return; }
     deadline.current = window.setTimeout(() => {
       abort();
-      setFault('Speech recognition took too long. Try again or type your command.');
+      setFault('Speech recognition took too long. Try again or type your message.');
       setState('error');
-    }, 3500);
+    }, 5500);
   }, [abort, release]);
 
   const start = useCallback(async () => {
@@ -70,20 +70,19 @@ export function useVoiceCapture(language: Language, onTranscript: (text: string,
     setFault('');
     setText('');
     if (!RecognitionClass || !navigator.mediaDevices?.getUserMedia) {
-      setFault('Speech recognition is unavailable here. Type a command or choose the guided demo.');
+      setFault('Speech recognition is unavailable here. You can still type your message.');
       setState('error');
       return;
     }
     lock.current = true;
     const active = ++attempt.current;
-    const requestedAt = performance.now();
     try {
       window.speechSynthesis?.cancel();
       setState('listening');
       deadline.current = window.setTimeout(() => {
         if (attempt.current === active && !capture.current) {
           abort();
-          setFault('Microphone access timed out. Check the browser permission prompt or type a command.');
+          setFault('Microphone access timed out. Check the browser permission prompt or type your message.');
           setState('error');
         }
       }, 16000);
@@ -144,13 +143,13 @@ export function useVoiceCapture(language: Language, onTranscript: (text: string,
         lock.current=false;
         if (event.error==='not-allowed' || event.error==='service-not-allowed') setPermission('denied');
         const messages: Record<string,string> = {
-          'not-allowed':'Microphone access was blocked. Allow microphone access in this site’s settings, or type a command.',
-          'service-not-allowed':'This browser has blocked speech recognition. Use the typed command field.',
-          'no-speech':'I didn’t hear a command. Move closer and try again, or type it.',
-          network:'The browser speech service couldn’t connect. Type a command or try again.',
-          'audio-capture':'No microphone could be used. Check your device settings or type the command.',
+          'not-allowed':'Microphone access was blocked. Allow microphone access in this site’s settings, or type your message.',
+          'service-not-allowed':'This browser has blocked speech recognition. You can still type your message.',
+          'no-speech':'I didn’t hear speech. Move closer and try again, or type your message.',
+          network:'The browser speech service couldn’t connect. Type your message or try again.',
+          'audio-capture':'No microphone could be used. Check your device settings or type your message.',
         };
-        setFault(messages[event.error] || 'Speech recognition stopped. Try again or type your command.');
+        setFault(messages[event.error] || 'Speech recognition stopped. Try again or type your message.');
         setState('error');
       };
       recognizer.onend=()=>{
@@ -161,12 +160,12 @@ export function useVoiceCapture(language: Language, onTranscript: (text: string,
         setState('idle');
         if (finalText.trim()) latest.current(finalText.trim(),uncertain);
         else {
-          setFault('I didn’t hear a complete command. Try again or type what you said.');
+          setFault('I didn’t hear a complete message. Try again or type what you said.');
           setState('error');
         }
       };
       recognizer.start();
-      deadline.current=window.setTimeout(stop,Math.min(24000,Math.max(15000,29000-(performance.now()-requestedAt))));
+      deadline.current=window.setTimeout(stop,75000);
     } catch(error) {
       if (active !== attempt.current) return;
       capture.current=undefined; release(); lock.current=false;

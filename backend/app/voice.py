@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from .analytics import Snapshot
 from .models import Audit, Customer, Operation, Product, ProductAlias, VoiceSession
 from .operations import BusinessError, audit, last_action, missing_fields, owned, prepare_values, require
-from .parser import CONFIRMS, ONE_EACH, UNITS, count, interpret, money, normalized
+from .parser import CONFIRMS, ONE_EACH, UNITS, count, has, interpret, money, normalized, numbers
 from .schemas import Draft
 
 PROMPTS = {
@@ -111,7 +111,9 @@ def adjust(db, session, op, values):
     return op
 
 
-def conversational_reply(db, session, transcript):
+def conversational_reply(db, session, transcript, uncertain=False):
+    if uncertain:
+        return False
     key = normalized(transcript).strip(".,!?। ")
     pending = [o for o in operations(db, session.id) if o.status == "pending"]
     if not pending:
@@ -124,25 +126,38 @@ def conversational_reply(db, session, transcript):
             op.status, op.version = "cancelled", op.version+1
             audit(db, session.shop_id, op, "cancel", {"kind":op.kind}, transcript)
             return True
-    amount_edit = re.search(r"(?:amount|rupees|தொகை|राशि)", key) and re.search(r"change|meant|make|correct|to|மாற்று|बदलो", key)
-    quantity_edit = re.search(r"change|meant|make|correct|actually|instead|மாற்று|बदलो", key)
+    edit = has(r"change|meant|make it|correct|actually|instead|மாற்று|बदलो", key)
+    text = re.split(r"\bnot\b|\binstead of\b", key)[0].strip(" ,.")
+    amount = money(text, bare=True)
+    quantity = count(text, UNITS, bare=True)
+    remainder = text
+    for start, end, _ in reversed(list(numbers(text))):
+        remainder = remainder[:start] + remainder[end:]
+    short_answer = not re.sub(fr"(?:^|\s)(?:{UNITS}|rupees?|please|it was|there were|each|per person|per customer|total)(?=\s|$)|[₹,.\s]",
+                              "", remainder)
+    targets = []
     for op in pending:
         draft = Draft.model_validate(op.data)
         missing = missing_fields(draft)
         if draft.customers and "quantity" in missing and (key in ONE_EACH or key in CONFIRMS):
             adjust(db, session, op, {"quantity":draft.customers})
             return True
-        text = re.split(r"\bnot\b|\binstead of\b", key)[0]
-        if ("amount" in missing or amount_edit) and draft.kind in {"credit","repayment"}:
-            amount = money(text, bare=True)
-            if amount is not None:
-                adjust(db, session, op, {"amount":amount})
-                return True
-        if ("quantity" in missing or quantity_edit) and draft.kind not in {"credit","repayment","undo","decision"}:
-            quantity = count(text, UNITS, bare=True)
-            if quantity is not None:
-                adjust(db, session, op, {"quantity":quantity})
-                return True
+        if not (short_answer or edit):
+            continue
+        if ("amount" in missing or edit and has(r"amount|rupees|தொகை|राशि", key)) and draft.kind in {"credit","repayment"} and amount:
+            targets.append((op, {"amount":amount}))
+        elif ("quantity" in missing or edit) and draft.kind not in {"credit","repayment","undo","decision"} and quantity:
+            total = quantity * draft.customers if draft.customers and has(r"each|per person|per customer", key) else quantity
+            if total <= 10_000:
+                targets.append((op, {"quantity":total}))
+    if len(targets) > 1:
+        targets = [(op, value) for op, value in targets if any(
+            label and has(re.escape(normalized(label)), key) for label in (op.data.get("product_name"), op.data.get("customer"))
+        )]
+    if len(targets) == 1:
+        op, value = targets[0]
+        adjust(db, session, op, value)
+        return True
     return False
 
 
@@ -161,7 +176,7 @@ def interpret_request(db, shop_id, request):
             return render_session(db, parent)
         if operations(db, prior.id):
             return render_session(db, prior)
-    if parent and not prior and conversational_reply(db, parent, request.transcript):
+    if parent and not prior and conversational_reply(db, parent, request.transcript, request.uncertain):
         create_session(db, shop_id, request.request_id, request.transcript, request.language, request.source)
         return render_session(db, parent)
     session, created = create_session(db, shop_id, request.request_id, request.transcript, request.language, request.source)
@@ -184,6 +199,22 @@ def rupees(value):
 def answer(snapshot, query, language):
     kind = query["type"]
     lang = base_lang(language)
+    if kind == "metric":
+        metric, period = query["metric"], query["period"]
+        account = next((c for c in snapshot.accounts() if c["id"] == query["customer_id"]), None) if query["customer_id"] else None
+        labels = {"sales":("Recorded sales", "பதிவான விற்பனை", "दर्ज बिक्री"),
+                  "gross_profit":("Gross profit", "மொத்த லாபம்", "सकल लाभ"),
+                  "credit":("Outstanding customer balance", "நிலுவைக் கடன்", "ग्राहक का बकाया")}
+        index = {"en": 0, "ta": 1, "hi": 2}[lang]
+        label = labels[metric][index]
+        totals = snapshot.dashboard(period)["totals"]
+        value = rupees(account["balance"] if account else totals[metric])
+        timeframe = {"today":("today", "இன்று", "आज"), "week":("over the last 7 days", "கடந்த 7 நாட்கள்", "पिछले 7 दिन"),
+                     "month":("over the last 30 days", "கடந்த 30 நாட்கள்", "पिछले 30 दिन")}[period][index]
+        suffix = f" ({account['name']})" if account else ""
+        if metric != "credit":
+            suffix = f" · {timeframe}"
+        return {"type":kind, "text":f"{label}{suffix} · {value}."}
     if kind == "briefing":
         dashboard = snapshot.dashboard("today")
         values = dashboard["totals"]

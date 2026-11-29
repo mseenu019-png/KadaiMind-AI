@@ -1,5 +1,14 @@
 # Verification report
 
+## Voice Studio and overview update on November 29, 2026
+
+- The updated Compose build ran on port 3000 and connected to the already installed Ollama `qwen3:latest` model. A live open-ended stock-rotation question returned a conversational reply in about 18 seconds. A follow-up resolved the reference and applied it to the shop’s milk in about 20 seconds. Both requests preserved the ledger totals.
+- The updated suites passed **24 backend tests**, **4 frontend utility tests**, and **12 browser tests**. Coverage includes transcript editing, natural-language questions, follow-up context, preventing amounts from becoming quantities, requiring explicit confirmation, and preserving every dashboard group.
+- Reviewed desktop and mobile screenshots. The phone viewport showed the chat composer and separate draft fields without document-level horizontal overflow. Microphone capture was checked with a synthetic browser stream. Actual recognition accuracy for individual speakers and languages remains unmeasured.
+- In a separate browser run with real Ollama enabled, Voice Studio answered an ordinary question about organizing shelves in about 29 seconds and displayed the reply in the conversation without creating a draft.
+
+## Original release on November 28, 2026
+
 Executed on November 28, 2026, using Docker Desktop Engine 29.7.2 and Compose v5.4.0 on Windows. Browser tests targeted the production Nginx container at localhost:3000 in Chromium-based Chrome 158.0.8127.37.
 
 | Check | Result |

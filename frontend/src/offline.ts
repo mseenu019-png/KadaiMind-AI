@@ -41,8 +41,8 @@ async function flush(scope: string, notify: (result: QueueResult) => void) {
       if (job.kind === 'interpret') {
         const session = await api<VoiceSession>('/voice/interpret', 'POST', {
           request_id: job.id, transcript: job.transcript, language: job.language, source: job.source,
-          uncertain: job.uncertain, session_id: job.session_id,
-        }, scope);
+          uncertain: job.uncertain, session_id: job.session_id, converse: job.source!=='demo',
+        }, scope, 66000);
         await removeJob(job.id);
         notify({ job, session });
       } else {

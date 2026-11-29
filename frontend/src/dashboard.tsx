@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, AudioLines, Boxes, Mic, ReceiptText, Sparkles, TrendingUp, Wallet } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Boxes, Mic, ReceiptText, Sparkles, TrendingUp, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { BriefingButton } from './briefing';
 import { TrendChart } from './charts';
@@ -24,7 +24,7 @@ export function Decision({ item }: {item?:Insight}) {
   const {t,language}=useApp();
   const copy=item&&insightCopy(item,language);
   const to=item?.type==='rotate'?'/app/expiry':item?.type==='credit'?'/app/credit':item?.type==='supplier'||item?.type==='margin'?'/app/suppliers':'/app/planner';
-  return <section className="decision-card"><span className="decision-icon"><Sparkles size={23}/></span><div><p>{t('Your next best business decision')}</p>
+  return <section className="decision-card"><span className="decision-icon"><Sparkles size={23}/></span><div><p>{t('Next step for your shop')}</p>
     <h2>{copy?.title||t('All clear for now')}</h2>{copy&&<p className="decision-description">{copy.description}</p>}
     {copy&&<DetailLink to={to}>{t(to==='/app/planner'?'Open purchase planner':'View all')}</DetailLink>}</div></section>;
 }
@@ -35,37 +35,50 @@ export default function DashboardPage() {
   const state=useResource<Dashboard>('/dashboard?period='+period);
   const [greet,setGreet]=useState(greeting);
   useEffect(()=>{const timer=window.setInterval(()=>setGreet(greeting()),60000);return()=>window.clearInterval(timer);},[]);
-  return <>
-    <PageTitle title={t(greet)} description={t('Here’s what’s happening in your shop.')} eyebrow={state.data?businessDate(state.data.date,{weekday:'long',day:'numeric',month:'long'}):shop?.name}>
+  return <div className="dashboard-home">
+    <PageTitle title={t(greet)} description={shop?.name} eyebrow={state.data?businessDate(state.data.date,{weekday:'long',day:'numeric',month:'long'}):undefined}>
       {shop?.demo&&<Pill color="amber">{t('Demo data')}</Pill>}<BriefingButton outline/>
     </PageTitle>
     <DataState state={state}>{data=><>
       <div className="dashboard-hero">
-        <section className="voice-cta"><div className="cta-text"><p><AudioLines size={17}/> {t('Voice Studio')}</p><h2>{t('Speak to KadaiMind')}</h2>
-          <p className="cta-desc">{t('Record a sale, report a stockout, or ask what to buy.')}</p>
-          <Link className="btn btn-cream" to="/app/voice"><Mic size={17}/>{t('Open Voice Studio')}</Link></div>
-          <Link className="cta-mic" to="/app/voice" aria-label={t('Speak to KadaiMind')}><Mic size={39}/></Link></section>
+        <section className="voice-cta"><div className="cta-text"><h2>{t('Speak to KadaiMind')}</h2>
+          <p className="cta-desc">{t('Ask a question or tell me what happened at your shop.')}</p>
+          <Link className="btn btn-cream" to="/app/voice"><Mic size={18}/>{t('Open Voice Studio')}</Link></div></section>
         <Decision item={data.recommendations[0]}/>
       </div>
-      <header className="data-heading"><div><h2>{t('Overview')}</h2><p>{shop?.name}</p></div><PeriodSelect value={period} onChange={setPeriod}/></header>
-      <div className="metrics-grid dashboard-metrics">
-        <Metric label={t('Recorded sales')} value={data.totals.sales} note={t('Recorded')} icon={<ReceiptText size={20}/>}/>
-        <Metric label={t('Missed revenue')} value={data.totals.missed_revenue} note={t('Estimated')} color="saffron" icon={<TrendingUp size={21}/>}/>
-        <Metric label={t('Missed gross profit')} value={data.totals.missed_profit} note={t('Estimated')} color="saffron" icon={<ArrowDownRight size={21}/>}/>
-        <Metric label={t('Gross profit')} value={data.totals.gross_profit} note={data.totals.sales_missing_cost?'Known costs only':t('Recorded')} icon={<Activity size={21}/>}/>
-        <Metric label={t('Outstanding credit')} value={data.totals.credit} note={t('Current balance')} color="blue" icon={<Wallet size={20}/>}/>
-        <Metric label={t('Inventory at risk')} value={data.risk_total} note={t('Purchase cost')} color="saffron" icon={<Boxes size={20}/>}/>
-      </div>
-      <div className="dashboard-grid">
+      <section className="dashboard-section" aria-labelledby="shop-overview">
+        <header className="data-heading"><h2 id="shop-overview">{t('Overview')}</h2><PeriodSelect value={period} onChange={setPeriod}/></header>
+        <h3>{t('Money in your shop')}</h3>
+        <div className="metrics-grid dashboard-metrics">
+          <Metric label={t('Recorded sales')} value={data.totals.sales} note={t('Total from saved sales')} icon={<ReceiptText size={20}/>}/>
+          <Metric label={t('Gross profit')} value={data.totals.gross_profit} note={t(data.totals.sales_missing_cost?'Known costs only':'Sales minus the cost of goods')} icon={<Activity size={20}/>}/>
+          <Metric label={t('Outstanding credit')} value={data.totals.credit} note={t('Customers still owe this now')} color="blue" icon={<Wallet size={20}/>}/>
+        </div>
+        <h3>{t('Missed sales and stock risk')}</h3>
+        <div className="metrics-grid dashboard-metrics">
+          <Metric label={t('Missed revenue')} value={data.totals.missed_revenue} note={t('Estimated value of missed sales')} color="saffron" icon={<TrendingUp size={20}/>}/>
+          <Metric label={t('Missed gross profit')} value={data.totals.missed_profit} note={t('Estimated profit from those sales')} color="saffron" icon={<ArrowDownRight size={20}/>}/>
+          <Metric label={t('Inventory at risk')} value={data.risk_total} note={t('Current cost of stock nearing expiry')} color="saffron" icon={<Boxes size={20}/>}/>
+        </div>
+      </section>
+      <section className="dashboard-section" aria-labelledby="shop-attention">
+        <header className="data-heading"><h2 id="shop-attention">{t('Stock to check')}</h2></header>
+        <div className="dashboard-two">
+          <Panel title={t('Low stock')} actions={<DetailLink to="/app/inventory">{t('View all')}</DetailLink>}>{data.low.length>0?<ul className="rank-list compact">{data.low.slice(0,4).map(item=><li key={item.id}><Boxes size={17}/><strong>{item.name}</strong><Pill color="amber">{item.stock} {t('In stock')}</Pill></li>)}</ul>:<Empty label={t('All clear for now')}/>}</Panel>
+          <Panel title={t('Expiry alerts')} actions={<DetailLink to="/app/expiry">{t('View all')}</DetailLink>}>{data.expiry.length>0?<ul className="rank-list compact">{data.expiry.slice(0,4).map(item=><li key={item.id}><ArrowUpRight size={17}/><strong>{item.product}</strong><Pill color={item.state==='expired'?'red':'amber'}>{t(item.state[0].toUpperCase()+item.state.slice(1))}</Pill></li>)}</ul>:<Empty label={t('All clear for now')}/>}</Panel>
+        </div>
+      </section>
+      <section className="dashboard-section" aria-labelledby="shop-trends">
+        <header className="data-heading"><h2 id="shop-trends">{t('Sales and missed orders')}</h2></header>
+        <div className="dashboard-grid">
         <Panel title={t('Sales & missed demand')}><TrendChart data={data.trend}/></Panel>
         <Panel title={t('Top missed opportunities')} actions={<DetailLink to="/app/demand">{t('View all')}</DetailLink>}>
           {data.top.filter(([,qty])=>qty>0).length?<ul className="rank-list">{data.top.filter(([,qty])=>qty>0).map(([name,qty],index)=><li key={name}><span className="rank">{String(index+1).padStart(2,'0')}</span><strong>{name}</strong><span>{qty} {t('Units still unmet').toLowerCase()}</span></li>)}</ul>:<Empty label={t('All clear for now')}/>}
           {data.unpriced>0&&<small className="muted">{data.unpriced} units have no catalog price.</small>}
         </Panel>
-        <Panel title={t('Recent activity')} actions={<DetailLink to="/app/ledger">{t('View all')}</DetailLink>}><ActivityList items={data.recent}/></Panel>
-        <div className="panel-stack"><Panel title={t('Low stock')} actions={<DetailLink to="/app/inventory">{t('View all')}</DetailLink>}>{data.low.length>0?<ul className="rank-list compact">{data.low.slice(0,4).map(item=><li key={item.id}><Boxes size={17}/><strong>{item.name}</strong><Pill color="amber">{item.stock} {t('In stock')}</Pill></li>)}</ul>:<Empty label={t('All clear for now')}/>}</Panel>
-          <Panel title={t('Expiry alerts')} actions={<DetailLink to="/app/expiry">{t('View all')}</DetailLink>}>{data.expiry.length>0?<ul className="rank-list compact">{data.expiry.slice(0,4).map(item=><li key={item.id}><ArrowUpRight size={17}/><strong>{item.product}</strong><Pill color={item.state==='expired'?'red':'amber'}>{t(item.state[0].toUpperCase()+item.state.slice(1))}</Pill></li>)}</ul>:<Empty label={t('All clear for now')}/>}</Panel></div>
-      </div>
+        </div>
+      </section>
+      <Panel className="dashboard-recent" title={t('Recent activity')} actions={<DetailLink to="/app/ledger">{t('View all')}</DetailLink>}><ActivityList items={data.recent}/></Panel>
     </>}</DataState>
-  </>;
+  </div>;
 }

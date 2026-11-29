@@ -18,6 +18,14 @@ Open **[http://localhost:3000](http://localhost:3000)**. The first build uses th
 
 Use `docker compose ps` to check status and `docker compose logs api web` to inspect startup. The same-origin API is documented at [localhost:3000/api/docs](http://localhost:3000/api/docs). The machine-readable spec is at `/api/openapi.json`.
 
+## Talk naturally in Voice Studio
+
+Open **Voice Studio**, click **Speak**, talk normally, and stop when you are done. The words appear in an editable box. Press **Send** to get the reply. Turn off **Review words before sending** if you prefer automatic sending after speech. You can also type your message.
+
+Try asking “Can you explain how I can waste less stock?” and following up with “How would I do that with my milk?” Review proposed shop entries before choosing **Confirm**. Earlier drafts remain available in their own expandable section.
+
+Open-ended replies use a local Ollama model. If **Local AI ready** is already visible, you can start talking. On a new machine, start Ollama and run `ollama pull qwen3:4b` once. Docker Desktop connects to the Ollama instance on the host. When Ollama is unavailable, the default app still starts with basic shop help, existing data, and the guided demo. [Ollama model and setup](https://ollama.com/library/qwen3)
+
 ## Two-minute demo
 
 1. Select **Try interactive demo** for a fictional Sri Lakshmi Stores session. The demo includes 32 days of dated activity.
@@ -37,7 +45,7 @@ Use `docker compose ps` to check status and `docker compose logs api web` to ins
 
 | Module | Function |
 | --- | --- |
-| Voice Studio | Reviewed multi-intent actions, multilingual parsing and aliases, corrections, cancellation, and audited reversals. A supported browser provides recognition and synthesis. A real analyser drives microphone visualization. |
+| Voice Studio | Free-form conversation with local Ollama, editable speech transcripts, contextual follow-ups, reviewed transaction drafts, corrections, cancellation, and audited reversals. A supported browser provides speech recognition and playback. |
 | Invisible Revenue | Counts missed demand, estimates revenue and gross profit separately, breaks down categories and reasons, and records the result of substitution offers. |
 | Operations | Tracks sales, stock batches, expenses from supplier purchases, customer balances, repayments, and purchase reminders. Catalog products and regional aliases can be added from Inventory. |
 | Business intelligence | Uses 14 completed days for weighted demand forecasts, explains decisions, caps purchasing to a budget, and simulates changes in prices, inventory and spend. |
@@ -52,7 +60,7 @@ Use `docker compose ps` to check status and `docker compose logs api web` to ins
 - Opportunity estimates use catalog pricing captured on confirmation. The forecast and simulator are advisory. You can enter uncatalogued demand without a fabricated financial estimate.
 - The web app stores no raw audio. A browser may send speech to its recognition provider. Clear retained transcript text from Settings. KadaiMind has no background orders, messaging, or cloud speech jobs.
 - The demo uses an isolated browser cookie as the shop capability. Cross-device accounts, account recovery, tenant administration and production migrations are outside this prototype. Use the public demo only with fictional information.
-- The default intelligence provider is deterministic. An optional OpenAI-compatible adapter can classify unrecognized typed requests into read-only queries with one-command consent. See [architecture](docs/architecture.md) for configuration and privacy.
+- The model-free path handles common shop questions and entry drafts. Local Ollama enables the conversational path. An optional OpenAI-compatible adapter remains available for opted-in typed read-only routing when Ollama is unavailable. See [architecture](docs/architecture.md) for configuration and privacy.
 
 ## Development
 

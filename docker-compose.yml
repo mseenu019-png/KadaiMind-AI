@@ -10,6 +10,8 @@ services:
       KADAI_AI_BASE_URL: ${KADAI_AI_BASE_URL:-}
       KADAI_AI_MODEL: ${KADAI_AI_MODEL:-}
       KADAI_AI_API_KEY: ${KADAI_AI_API_KEY:-}
+      KADAI_LOCAL_AI_URL: ${KADAI_LOCAL_AI_URL-http://host.docker.internal:11434}
+      KADAI_LOCAL_AI_MODEL: ${KADAI_LOCAL_AI_MODEL-}
     volumes:
       - kadaimind_db:/data
     healthcheck:

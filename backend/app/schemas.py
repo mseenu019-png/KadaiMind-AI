@@ -17,6 +17,11 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ConversationTurn(StrictModel):
+    role: Literal["user", "assistant"]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=700)]
+
+
 class Interpret(StrictModel):
     transcript: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)]
     language: Language = "en"
@@ -25,6 +30,8 @@ class Interpret(StrictModel):
     uncertain: bool = False
     session_id: UUID | None = None
     allow_external_ai: bool = False
+    converse: bool = False
+    history: list[ConversationTurn] = Field(default_factory=list, max_length=6)
 
 
 class Draft(StrictModel):

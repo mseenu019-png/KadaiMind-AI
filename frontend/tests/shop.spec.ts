@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 const flagship='Innaiku ten customers milk kettanga, stock illa. Ravi 500 rupees kadan vangirukan. Naalaiku 20 milk packets order pannanum.';
 async function textCommand(page:Page, transcript:string) {
-  await page.getByRole('textbox',{name:'Type a command'}).fill(transcript);
+  await page.getByRole('textbox',{name:'Type a message'}).fill(transcript);
   await page.getByRole('button',{name:'Send',exact:true}).click();
 }
 async function boot(page:Page, path='/app') {
@@ -29,6 +29,8 @@ test('landing assets, guided mixed-language review, confirmation, dashboard and 
   await page.getByRole('button',{name:'Try interactive demo'}).click();
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByRole('heading',{name:'Speak to KadaiMind'})).toBeVisible();
+  for(const section of ['Money in your shop','Missed sales and stock risk','Stock to check','Sales and missed orders','Recent activity'])
+    await expect(page.getByRole('heading',{name:section,exact:true})).toBeVisible();
   const before=await dashboard(page);
   if(process.env.KADAI_SCREENSHOTS)await page.screenshot({path:info.outputPath('dashboard.png'),animations:'disabled'});
   await page.getByRole('link',{name:'Open Voice Studio'}).click();
@@ -172,9 +174,42 @@ test('media analyser uses a live test stream and stops its tracks after recognit
     await expect.poll(()=>page.locator('.audio-wave i').evaluateAll(nodes=>
       nodes.some(node=>parseFloat((node as HTMLElement).style.height)>3.5))).toBe(true);
     await page.getByRole('button',{name:'Stop listening',exact:true}).click();
+    const transcript=page.getByRole('textbox',{name:'Type a message'});
+    await expect(transcript).toHaveValue('Check stock for milk');
+    await expect(page.getByText('Milk has 4 saleable units.',{exact:true})).toHaveCount(0);
+    await transcript.fill('Could you tell me if I still have milk on the shelf?');
+    await page.getByRole('button',{name:'Send',exact:true}).click();
     await expect(page.getByText('Milk has 4 saleable units.',{exact:true})).toBeVisible();
     expect(await page.evaluate(()=>(window as Window & {testStream?:MediaStream}).testStream?.getTracks().every(track=>track.readyState==='ended'))).toBe(true);
   } finally { await browser.close(); }
+});
+
+test('ordinary questions and follow-ups appear in one conversation without saving drafts',async({page})=>{
+  await boot(page,'/app/voice');
+  const before=await dashboard(page);
+  await textCommand(page,'Could you tell me if I still have milk on the shelf?');
+  const conversation=page.getByRole('log',{name:'Conversation messages'});
+  await expect(conversation.getByText('Milk has 4 saleable units.',{exact:true})).toBeVisible();
+  let history:unknown[]=[];
+  await page.route('**/api/voice/interpret',async route=>{
+    const request=route.request().postDataJSON();
+    history=request.history;
+    await route.fulfill({json:{
+      id:request.request_id,source:'typed',language:'en',transcript:request.transcript,operations:[],queries:[],
+      warnings:[],mode:'local-conversation',reply:'Order in smaller batches if the milk is nearing expiry.',
+    }});
+  });
+  await textCommand(page,'How can I avoid wasting it?');
+  await expect(conversation.getByText('Order in smaller batches if the milk is nearing expiry.')).toBeVisible();
+  expect(history).toEqual([{role:'user',text:'Could you tell me if I still have milk on the shelf?'},
+    {role:'assistant',text:'Milk has 4 saleable units.'}]);
+  expect(await dashboard(page)).toEqual(before);
+  await page.unroute('**/api/voice/interpret');
+  await textCommand(page,'Two bread loaves are out of stock.');
+  await expect(page.getByRole('button',{name:'Confirm all',exact:true})).toBeEnabled();
+  await textCommand(page,'Yes');
+  await expect(conversation.getByText('When you’re ready to save these drafts, tap Confirm.')).toBeVisible();
+  expect(await dashboard(page)).toEqual(before);
 });
 
 test('offline typed draft and previously approved action synchronize once',async({context,page})=>{

@@ -129,6 +129,85 @@ def test_amount_validation_and_number_normalization(client):
     assert response["operations"][0]["missing"]==["amount"]
 
 
+def test_conversation_respects_counts_currency_and_questions(client):
+    result=send(client,"Ravi owes 500 rupees and milk is out of stock.")
+    credit,demand=result["operations"]
+    assert credit["data"]["customer"]=="Ravi"
+    assert credit["data"]["amount"]==50000
+    assert demand["missing"]==["quantity"]
+    assert "quantity" not in demand["data"]
+    unknown=send(client,"Is 500 rupees on credit.")["operations"]
+    assert not unknown
+    followup=send(client,"Ravi paid back 120 rupees.",session_id=result["id"])["operations"]
+    assert followup[0]["kind"]=="repayment"
+    assert followup[0]["data"]["amount"]==12000
+    assert send(client,"Would I make more if I sold five milk packets?")["operations"]==[]
+    assert send(client,"Do I still have milk on the shelf?")["queries"][0]["text"]=="Milk has 4 saleable units."
+    totals=snapshot(client)
+    finished=send(client,"How much did I take in today?")["queries"][0]["text"]
+    assert finished.startswith("Recorded sales · today · ₹") and totals["sales"]>0
+
+
+def test_local_conversation_uses_shop_facts_and_previous_turns(client, monkeypatch):
+    import json
+
+    calls=[]
+
+    def local_request(url, timeout, payload=None):
+        if url.endswith("/api/tags"):
+            return {"models":[{"name":"qwen3:4b"}]}
+        calls.append(payload)
+        return {"message":{"content":"Try smaller orders and rotate the oldest stock first."}}
+
+    monkeypatch.setattr("app.conversation.local_request",local_request)
+    assert client.get("/api/voice/capabilities").json()=={"conversation":True}
+    before=snapshot(client)
+    result=send(client,"What is a simple way to avoid wasting it?",source="speech",converse=True,history=[
+        {"role":"user","text":"Let’s talk about milk in my shop today."},{"role":"assistant","text":"You have four saleable milk units."},
+    ])
+    assert result["mode"]=="local-conversation"
+    assert result["reply"].startswith("Try smaller orders") and result["operations"]==[]
+    assert calls[0]["messages"][1]["content"]=="Let’s talk about milk in my shop today."
+    facts=json.loads(calls[0]["messages"][0]["content"].split("Current shop facts (JSON): ")[1])
+    assert next(product for product in facts["products"] if product["name"]=="Milk")["saleable_units"]==4
+    assert facts["today_paise"]["sales"]==before["sales"]
+    assert snapshot(client)==before
+
+
+def test_model_based_drafts_require_verbatim_evidence_and_confirmation(client, monkeypatch):
+    import json
+
+    def local_request(url, timeout, payload=None):
+        if url.endswith("/api/tags"):
+            return {"models":[{"name":"qwen3:4b"}]}
+        return {"message":{"content":json.dumps({"reply":"A draft is ready.","actions":[
+            {"kind":"sale","product":"milk","quantity_words":"three milk packs","evidence":"three milk packs went across the counter"},
+            {"kind":"sale","product":"rice","quantity_words":"ten kilos","evidence":"we moved ten kilos of rice"},
+        ]})}}
+
+    monkeypatch.setattr("app.conversation.local_request",local_request)
+    before=snapshot(client)
+    result=send(client,"Three milk packs went across the counter.",converse=True)
+    assert result["mode"]=="local-conversation"
+    assert len(result["operations"])==1
+    draft=result["operations"][0]
+    assert draft["data"]["product_name"]=="Milk"
+    assert draft["data"]["quantity"]==3
+    assert snapshot(client)==before
+    choose(client,draft)
+    assert snapshot(client)["sales"]-before["sales"]==9000
+
+
+def test_local_conversation_unavailable_has_a_helpful_reply(client, monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr("app.conversation.local_request",unavailable)
+    assert client.get("/api/voice/capabilities").json()=={"conversation":False}
+    reply=send(client,"I’ve never used a shop tool before. Where do I start?",converse=True)
+    assert "Tell me a little more." in reply["reply"] and reply["operations"]==[]
+
+
 def test_unknown_and_unpriced_demand_never_fabricate_estimates(client):
     unknown=send(client,"Ten customers asked for oat milk, out of stock.")["operations"][0]
     assert unknown["data"]["product_name"]=="Oat Milk"
