@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, Boxes, Mic, ReceiptText, Sparkles, TrendingUp, Wallet } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Boxes, Check, Mic, ReceiptText, Sparkles, TrendingUp, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { BriefingButton } from './briefing';
 import { TrendChart } from './charts';
@@ -30,7 +30,7 @@ export function Decision({ item }: {item?:Insight}) {
 }
 
 export default function DashboardPage() {
-  const {t,shop}=useApp();
+  const {t,shop,language}=useApp();
   const [period,setPeriod]=useState<Period>('today');
   const state=useResource<Dashboard>('/dashboard?period='+period);
   const [greet,setGreet]=useState(greeting);
@@ -41,9 +41,10 @@ export default function DashboardPage() {
     </PageTitle>
     <DataState state={state}>{data=><>
       <div className="dashboard-hero">
-        <section className="voice-cta"><div className="cta-text"><h2>{t('Speak to KadaiMind')}</h2>
+        <section className="voice-cta"><img className="dashboard-shop-image" src="/images/kirana.webp" alt=""/>
+          <div className="cta-text"><h2>{t('Speak to KadaiMind')}</h2>
           <p className="cta-desc">{t('Ask a question or tell me what happened at your shop.')}</p>
-          <Link className="btn btn-cream" to="/app/voice"><Mic size={18}/>{t('Open Voice Studio')}</Link></div></section>
+          <Link className="btn btn-cream" to="/app/voice"><Mic size={18}/>{t('Open Voice Studio')}<ArrowRight size={16}/></Link></div></section>
         <Decision item={data.recommendations[0]}/>
       </div>
       <section className="dashboard-section" aria-labelledby="shop-overview">
@@ -78,7 +79,19 @@ export default function DashboardPage() {
         </Panel>
         </div>
       </section>
-      <Panel className="dashboard-recent" title={t('Recent activity')} actions={<DetailLink to="/app/ledger">{t('View all')}</DetailLink>}><ActivityList items={data.recent}/></Panel>
+      <div className="dashboard-two dashboard-recent">
+        <Panel title={t('Recent activity')} actions={<DetailLink to="/app/ledger">{t('View all')}</DetailLink>}><ActivityList items={data.recent}/></Panel>
+        <Panel title={t('Saved in Voice Studio')}>
+          {data.voice_activity?.length?<ul className="activity-list saved-activity">{data.voice_activity.map(item=><li key={item.id}>
+            <span className="activity-icon"><Check size={17}/></span>
+            <div><strong>{item.product ?? t(kinds[item.kind])}</strong>
+              <small>{item.product?t(kinds[item.kind])+' · ':''}{new Date(item.at).toLocaleString(language==='en'?'en-IN':['ta','tanglish'].includes(language)?'ta-IN':'hi-IN',
+                {dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'})}</small></div>
+            {item.price!=null?<strong className="activity-amount">{item.price_before!=null&&<del>{inr(item.price_before)}</del>}<span>{inr(item.price)}</span></strong>:
+              item.quantity!=null?<strong className="activity-amount">{item.quantity}</strong>:null}
+          </li>)}</ul>:<Empty label={t('Saved changes from Voice Studio will appear here.')}/>}
+        </Panel>
+      </div>
     </>}</DataState>
   </div>;
 }

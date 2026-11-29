@@ -37,7 +37,11 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [language, setLanguage] = useState<Language>(initial.language && initial.language in languages ? initial.language : 'en');
   const opening = useRef<Promise<Shop>>();
   const timer = useRef<number>();
-  const refresh = useCallback(() => setVersion(value => value + 1), []);
+  const updates = useRef<BroadcastChannel>();
+  const refresh = useCallback(() => {
+    setVersion(value => value + 1);
+    updates.current?.postMessage('refresh');
+  }, []);
   const clearToast = useCallback(() => { window.clearTimeout(timer.current); setToast(null); }, []);
   const inform = useCallback((text: string, kind: Toast['kind'] = 'success') => {
     window.clearTimeout(timer.current);
@@ -86,6 +90,13 @@ export function AppProvider({ children }: PropsWithChildren) {
     refresh();
   }, [refresh, save]);
   const scope = shop?.queue_scope;
+  useEffect(() => {
+    if (!scope || typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel('kadaimind-shop-' + scope);
+    updates.current = channel;
+    channel.onmessage = event => { if (event.data === 'refresh') setVersion(value => value + 1); };
+    return () => { updates.current = undefined; channel.close(); };
+  }, [scope]);
   const refreshQueue = useCallback(async () => {
     if (!scope) { setJobs([]); return; }
     try { setJobs(await getQueue(scope)); } catch { setJobs([]); }

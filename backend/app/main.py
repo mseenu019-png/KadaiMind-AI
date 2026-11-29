@@ -18,6 +18,7 @@ from .providers import configured_provider
 from .schemas import (AddAlias, AddProduct, Confirm, Draft, Interpret, Onboarding, Patch, Preferences,
                       Prepare, Selection, Simulation)
 from .voice import adjust, answer, catalog_words, create_op, create_session, find_session, interpret_request, operations, view
+from .shop_voice import invented_receipt, observation, workflow_guard
 
 COOKIE = "kadai_shop"
 PERIOD = "^(today|week|month)$"
@@ -150,7 +151,15 @@ def create_app(database_url=DATABASE_URL):
 
     @app.get("/api/dashboard")
     def dashboard(period: str = Query("today", pattern=PERIOD), shop=Depends(active_shop), db=Depends(database)):
-        return Snapshot(db, shop.id).dashboard(period)
+        recent = db.execute(select(Audit, Operation, VoiceSession).join(Operation, Audit.operation_id == Operation.id)
+                            .join(VoiceSession, Operation.session_id == VoiceSession.id).where(
+            Audit.shop_id == shop.id, Audit.action == "confirm", Operation.status == "confirmed",
+            VoiceSession.source.in_(("speech", "typed"))).order_by(Audit.id.desc()).limit(4))
+        activity = [{"id":event.id,"kind":op.kind,"source":session.source,"at":event.created_at.isoformat()+"Z",
+                     "product":op.result.get("product"),"price":op.result.get("price"),
+                     "price_before":op.result.get("price_before"),"quantity":op.result.get("quantity")}
+                    for event, op, session in recent]
+        return Snapshot(db, shop.id).dashboard(period) | {"voice_activity":activity}
 
     @app.get("/api/demand")
     def demand(period: str = Query("month", pattern=PERIOD), shop=Depends(active_shop), db=Depends(database)):
@@ -250,6 +259,9 @@ def create_app(database_url=DATABASE_URL):
             first_request = db.get(VoiceSession, str(payload.request_id)) is None
             result = interpret_request(db, shop.id, payload)
         unanswered = not result["operations"] and not result["queries"]
+        if unanswered and (guarded := workflow_guard(payload.transcript, payload.language)):
+            result["reply"] = guarded
+            return result
         model = None
         if local_ai and first_request and payload.converse and payload.source != "demo" and unanswered:
             model = local_ai.installed_model()
@@ -271,7 +283,7 @@ def create_app(database_url=DATABASE_URL):
                             result["operations"] = [view(db, create_op(db, session, draft, index), payload.language)
                                                     for index, draft in enumerate(suggested)]
                 result["mode"] = "local-conversation"
-                if not generated.actions:
+                if not generated.actions and not invented_receipt(generated.reply):
                     result["reply"] = generated.reply
                 if result["operations"] or result.get("reply"):
                     result["warnings"] = []
@@ -327,7 +339,11 @@ def create_app(database_url=DATABASE_URL):
                 op.status, op.version = "confirmed", op.version+1
                 audit(db, shop.id, op, "confirm", {"kind":op.kind, "data":op.data, "result":op.result}, session.transcript)
                 db.flush()
-            return {"operations":[view(db, op, session.language) for op, session, _ in selected]}
+            product_ids = [op.data.get("product_id") or op.result.get("product_id") for op, _, _ in selected]
+            product_id = next((item for item in reversed(product_ids) if item), None)
+            product = db.get(Product, product_id) if product_id else None
+            return {"operations":[view(db, op, session.language) for op, session, _ in selected],
+                    "shop":observation(db, product)}
 
     @app.post("/api/voice/cancel")
     def cancel(payload: Confirm, shop=Depends(active_shop), db=Depends(database)):

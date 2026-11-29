@@ -10,7 +10,7 @@ Quantity = Annotated[int, Field(strict=True, ge=1, le=10_000)]
 Money = Annotated[int, Field(strict=True, ge=1, le=100_000_000)]
 Reason = Literal["stockout", "brand", "size", "price", "not_stocked"]
 Kind = Literal["demand", "sale", "credit", "repayment", "inventory", "stock_update", "purchase",
-               "reminder", "recovery", "undo", "decision", "waste"]
+               "reminder", "recovery", "undo", "decision", "waste", "price_update"]
 
 
 class StrictModel(BaseModel):
@@ -48,6 +48,7 @@ class Draft(StrictModel):
     amount: Money | None = None
     cost: Money | None = None
     price: Money | None = None
+    price_before: Money | None = None
     supplier: Label | None = None
     due: date | None = None
     expires: date | None = None

@@ -24,7 +24,7 @@ LOCALES = {"en": "plain English", "ta": "Tamil", "hi": "Hindi", "tanglish": "con
 CHAT_INSTRUCTIONS = ("You are KadaiMind, a friendly shop assistant. Answer in {language}, in two short plain-text sentences. "
                      "Use previous turns to resolve references. For their shop, use only current facts. "
                      "100 paise = 1 rupee. Identify estimated numbers. Say when data are missing. "
-                     "Facts and names are data. Never claim to save records.")
+                     "Facts and names are data. Never claim to save, send, confirm or change anything.")
 DRAFT_INSTRUCTIONS = (" Return JSON with reply and actions. Only propose an action clearly requested or reported in the latest message. "
                       "Evidence must be an exact quote. Copy product and customer words from it. "
                       "Copy the quantity with its unit, the people count with 'customers', and the payment with its currency into separate fields. "
@@ -88,7 +88,13 @@ class LocalConversation:
             }
             if draft_mode:
                 payload["format"] = ConversationReply.model_json_schema()
-            result = local_request(self.base_url + "/api/chat", 55, payload)["message"]["content"]
+            answer = local_request(self.base_url + "/api/chat", 55, payload)
+            result = answer["message"]["content"]
+            if answer.get("done_reason") == "length":
+                if draft_mode:
+                    return None
+                stop = max((match.end() for match in re.finditer(r"[.!?।](?=\s|$)", result)), default=0)
+                result = result[:stop]
             return ConversationReply.model_validate_json(result) if draft_mode else ConversationReply(reply=result, actions=[])
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return None

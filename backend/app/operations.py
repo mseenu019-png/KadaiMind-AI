@@ -47,6 +47,11 @@ def missing_fields(draft):
                 fields.append("stock_target")
         elif draft.quantity is None:
             fields.append("quantity")
+    if draft.kind == "price_update":
+        if not draft.product_id:
+            fields.append("product_name")
+        if draft.price is None or draft.uncertain:
+            fields.append("price")
     if draft.kind in {"credit", "repayment"}:
         if draft.customer_choices:
             fields.append("customer_id")
@@ -154,6 +159,8 @@ def prepare_values(db, shop_id, draft):
     if draft.product_id:
         product = owned(db, Product, shop_id, draft.product_id)
         draft.product_name = product.name
+        if draft.kind == "price_update":
+            draft.price_before = product.price
     if draft.customer_id:
         customer = owned(db, Customer, shop_id, draft.customer_id)
         draft.customer = customer.name
@@ -191,6 +198,11 @@ def apply(db, shop_id, draft):
         sale, revenue, cost = record_sale(db, shop_id, product, draft.quantity)
         return {"sale_id": sale.id, "quantity": draft.quantity, "product": product.name, "revenue": revenue,
                 "profit": revenue-cost if cost is not None else None}
+    if kind == "price_update":
+        require(product.price == draft.price_before, "The selling price changed after this draft was prepared. Review the current price and save the draft again.")
+        before = product.price
+        product.price = draft.price
+        return {"product": product.name, "product_id": product.id, "price_before": before, "price": draft.price}
     if kind in {"credit", "repayment"}:
         customer = exact_customer(db, shop_id, draft)
         sale = None
@@ -320,6 +332,14 @@ def reverse(db, shop_id, target):
         owned(db, Purchase, shop_id, result["purchase_id"]).reversed = True
     if result.get("reminder_id"):
         owned(db, Reminder, shop_id, result["reminder_id"]).reversed = True
+    if op.kind == "price_update":
+        product = owned(db, Product, shop_id, result["product_id"])
+        latest = db.scalar(select(Operation.id).join(VoiceSession).join(
+            Audit, (Audit.operation_id == Operation.id) & (Audit.action == "confirm")).where(
+            VoiceSession.shop_id == shop_id, Operation.kind == "price_update", Operation.status == "confirmed",
+            Operation.data["product_id"].as_integer() == product.id).order_by(Audit.id.desc()).limit(1))
+        require(latest == op.id and product.price == result["price"], "Reverse the newest price change for this product first.")
+        product.price = result["price_before"]
     if op.kind == "decision":
         record = db.scalar(select(Recommendation).where(Recommendation.shop_id == shop_id, Recommendation.key == result["key"]))
         require(record and record.state == result["state"], "This recommendation has since changed.")
@@ -327,4 +347,4 @@ def reverse(db, shop_id, target):
     op.status = "reversed"
     op.version += 1
     audit(db, shop_id, op, "reversal", {"original": op.kind})
-    return {"reversed_operation": op.id, "kind": op.kind}
+    return {"reversed_operation": op.id, "kind": op.kind, "product_id": op.data.get("product_id")}

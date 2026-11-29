@@ -16,7 +16,7 @@ const shell = window as Window & {
   SpeechRecognition?: new()=>Recognition; webkitSpeechRecognition?: new()=>Recognition; webkitAudioContext?: typeof AudioContext;
 };
 const RecognitionClass = shell.SpeechRecognition || shell.webkitSpeechRecognition;
-const numberToken = /\b(?:\d+|fifteen|fifty|fourteen|forty|sixteen|sixty|thirteen|thirty|seventeen|seventy|eighteen|eighty|nineteen|ninety)\b/ig;
+const numberToken = /\p{Nd}+(?:[.,]\p{Nd}+)*|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|fifty|fourteen|forty|sixteen|sixty|thirteen|thirty|seventeen|seventy|eighteen|eighty|nineteen|ninety|twenty|hundred|thousand)\b|ஒன்று|இரண்டு|மூன்று|நான்கு|ஐந்து|ஆறு|ஏழு|எட்டு|ஒன்பது|பத்து|இருபது|முப்பது|நூறு|ஆயிரம்|एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|बीस|तीस|सौ|हज़ार|हजार/giu;
 
 export function useVoiceCapture(language: Language, onTranscript: (text: string, uncertain: boolean)=>void) {
   const [state, setState] = useState<'idle'|'listening'|'transcribing'|'error'>('idle');
@@ -127,10 +127,10 @@ export function useVoiceCapture(language: Language, onTranscript: (text: string,
           const word=item[0].transcript.trim();
           if (item.isFinal) {
             finalText += word+' ';
-            const declaredNumber=word.match(numberToken)?.join(' ');
+            const declaredNumber=word.toLocaleLowerCase().match(numberToken)?.join(' ');
             if (declaredNumber && (item[0].confidence > 0 && item[0].confidence < .58 ||
               Array.from({length:Math.min(2,item.length)-1},(_,i)=>item[i+1]).some(alt=>{
-                const other=alt.transcript.match(numberToken)?.join(' ');
+                const other=alt.transcript.toLocaleLowerCase().match(numberToken)?.join(' ');
                 return other && other !== declaredNumber && (!alt.confidence || item[0].confidence-alt.confidence < .2);
               }))) uncertain=true;
           } else partial+=word+' ';

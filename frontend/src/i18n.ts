@@ -3,6 +3,7 @@ export const languages: Record<Language, string> = { en: 'English', ta: 'தம�
 export const locales: Record<Language, string> = { en: 'en-IN', ta: 'ta-IN', hi: 'hi-IN', tanglish: 'ta-IN', hinglish: 'hi-IN' };
 const labels: Record<string, [string, string]> = {
   'Overview':['கண்ணோட்டம்','सारांश'], 'Voice Studio':['குரல் உதவியாளர்','वॉइस स्टूडियो'],
+  'Shop summary':['சுருக்கம்','सारांश'], 'Voice':['குரல்','वॉइस'],
   'Invisible Revenue':['தவறிய வருவாய்','छूटी कमाई'], 'Inventory':['இருப்பு','स्टॉक'],
   'Purchase Planner':['கொள்முதல் திட்டம்','खरीद योजना'], 'Transactions':['பரிவர்த்தனைகள்','लेनदेन'],
   'Customer Credit':['வாடிக்கையாளர் கடன்','ग्राहक उधार'], 'Suppliers':['சப்ளையர்கள்','आपूर्तिकर्ता'],
@@ -144,6 +145,20 @@ const labels: Record<string, [string, string]> = {
   'Shelf life (days)':['சேமிப்புக் காலம் (நாட்கள்)','शेल्फ़ लाइफ़ (दिन)'], 'Days':['நாட்கள்','दिन'],
   'Days overdue':['தாமத நாட்கள்','देय तारीख से दिन'], 'High priority':['அதிக முன்னுரிமை','उच्च प्राथमिकता'],
   'Filter transactions':['பரிவர்த்தனைகளை வடிகட்டு','लेनदेन फ़िल्टर करें'], 'Save':['சேமி','सहेजें'],
+  'Shop records':['கடைப் பதிவுகள்','दुकान के रिकॉर्ड'],
+  'Ask about a product to see its current stock and selling price here.':['ஒரு பொருளைப் பற்றிக் கேட்டால், அதன் இருப்பும் விற்பனை விலையும் இங்கே தெரியும்.','किसी सामान के बारे में पूछें। उसका मौजूदा स्टॉक और बिक्री कीमत यहाँ दिखेगी।'],
+  'Available to sell':['விற்பனைக்கு இருப்பு','बिक्री के लिए उपलब्ध'], 'Selling price':['விற்பனை விலை','बिक्री कीमत'],
+  'Units short':['பற்றாக்குறை','कम मात्रा'],
+  'Previous selling price':['முந்தைய விற்பனை விலை','पिछली बिक्री कीमत'],
+  'New selling price (₹)':['புதிய விற்பனை விலை (₹)','नई बिक्री कीमत (₹)'],
+  'Selling price change':['விற்பனை விலை மாற்றம்','बिक्री कीमत में बदलाव'],
+  'Selling price saved for {product}: {price}.':['{product} விற்பனை விலை {price} எனச் சேமிக்கப்பட்டது.','{product} की बिक्री कीमत {price} सहेजी गई।'],
+  'Record sale':['விற்பனையைப் பதிவு செய்','बिक्री दर्ज करें'],
+  'Set restock reminder':['மறுகொள்முதல் நினைவூட்டல்','स्टॉक मँगाने का रिमाइंडर'],
+  'Review draft':['வரைவைச் சரிபார்','ड्राफ़्ट जाँचें'], 'Open inventory':['இருப்பைத் திற','स्टॉक खोलें'],
+  'Check any numbers in the transcript before sending.':['அனுப்பும் முன் உரையிலுள்ள எண்களைச் சரிபாருங்கள்.','भेजने से पहले लिखे हुए अंक जाँचें।'],
+  'Saved in Voice Studio':['குரல் அரங்கில் சேமிக்கப்பட்டவை','वॉइस स्टूडियो में सहेजा गया'],
+  'Saved changes from Voice Studio will appear here.':['குரல் அரங்கில் சேமித்த மாற்றங்கள் இங்கே தெரியும்.','वॉइस स्टूडियो में सहेजे गए बदलाव यहाँ दिखेंगे।'],
   'Enhanced AI · read-only':['மேம்பட்ட AI · படிக்க மட்டும்','उन्नत AI · केवल पढ़ने के लिए'],
   'Allow an external AI service to read this typed command if needed':['தேவைப்பட்டால் இந்தத் தட்டச்சுக் கட்டளையை வெளிப்புற AI படிக்க அனுமதி','ज़रूरत होने पर बाहरी AI को यह लिखा कमांड पढ़ने दें'],
 };

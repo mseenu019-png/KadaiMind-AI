@@ -1,5 +1,12 @@
 # Verification report
 
+## Stock follow-ups, voice prices and dashboard on November 29, 2026
+
+- In a fresh local demo, API replies for the stock question, demand follow-up, ambiguous order and Tamil price request took 35–189 ms. One open-ended reply from the installed Ollama model took about 49 seconds in the same check.
+- Backend tests replayed the English and Tamil conversation. With ₹28 recorded, adding ₹5 proposed ₹33. The extra ₹27 blocked confirmation. Tests also covered catalog changes between review and confirmation, price reversal, unchanged historical sale revenue, and model replies that claim to have saved a record or cut a sentence short.
+- The backend, frontend utilities and production browser suites passed 27, 4 and 13 tests respectively. Chrome verified a Tamil price correction, the dashboard update in a second tab, and voice controls at desktop and mobile sizes.
+- The browser microphone used a synthetic stream and simulated recognition. Physical-microphone accuracy and language recognition remain unmeasured.
+
 ## Voice Studio and overview update on November 29, 2026
 
 - The updated Compose build ran on port 3000 and connected to the already installed Ollama `qwen3:latest` model. A live open-ended stock-rotation question returned a conversational reply in about 18 seconds. A follow-up resolved the reference and applied it to the shop’s milk in about 20 seconds. Both requests preserved the ledger totals.

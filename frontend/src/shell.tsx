@@ -6,8 +6,8 @@ import { useApp } from './state';
 import { Brand, Failure, LanguageSelect, Loading } from './ui';
 
 export const nav = [
-  {path:'/app', title:'Overview', Icon:LayoutDashboard},
-  {path:'/app/voice', title:'Voice Studio', Icon:Mic},
+  {path:'/app', title:'Overview', mobileTitle:'Shop summary', Icon:LayoutDashboard},
+  {path:'/app/voice', title:'Voice Studio', mobileTitle:'Voice', Icon:Mic},
   {path:'/app/demand', title:'Invisible Revenue', Icon:ChartNoAxesCombined},
   {path:'/app/inventory', title:'Inventory', Icon:Boxes},
   {path:'/app/planner', title:'Purchase Planner', Icon:ShoppingBasket},
@@ -32,14 +32,15 @@ export function ShopShell() {
   useEffect(()=>{setMenu(false);window.scrollTo({top:0});},[location.pathname]);
   const current = nav.find(item=>item.path===location.pathname);
   const update = (next: Parameters<typeof preferences>[0]) => void preferences(next).catch(error=>inform(errorMessage(error),'error'));
-  const navLink = ({path,title,Icon}: typeof nav[number]) => <NavLink end={path==='/app'} key={path} to={path}><Icon size={19}/><span>{t(title)}</span></NavLink>;
+  const navLink = ({path,title,mobileTitle,Icon}: typeof nav[number], compact=false) =>
+    <NavLink end={path==='/app'} key={path} to={path} aria-label={t(title)}><Icon size={19}/><span>{t(compact&&language!=='en'&&mobileTitle?mobileTitle:title)}</span></NavLink>;
   if (!shop) return <main className="gate"><Brand/>{error?<Failure message={error} retry={start}/>:<Loading/>}</main>;
   return <div className="shop-shell">
     <a className="skip-link" href="#main-content">Skip to content</a>
     <aside className={'sidebar '+(menu?'sidebar-open':'')} aria-label="Shop navigation">
       <div className="sidebar-brand"><Brand to="/app" dark/><button className="icon-btn sidebar-close" onClick={()=>setMenu(false)} aria-label="Close navigation"><X size={23}/></button></div>
       <div className="sidebar-shop"><span className="shop-icon"><Store size={20}/></span><div><strong>{shop.name}</strong><span>{shop.demo?t('Demo shop'):t('Shop profile')}</span></div></div>
-      <nav className="side-links"><p>{t('Everyday tasks')}</p>{nav.slice(0,5).map(navLink)}<p>{t('Records and reports')}</p>{nav.slice(5,12).map(navLink)}<p>{t('Help and settings')}</p>{nav.slice(12).map(navLink)}</nav>
+      <nav className="side-links"><p>{t('Everyday tasks')}</p>{nav.slice(0,5).map(item=>navLink(item))}<p>{t('Records and reports')}</p>{nav.slice(5,12).map(item=>navLink(item))}<p>{t('Help and settings')}</p>{nav.slice(12).map(item=>navLink(item))}</nav>
       <Link to="/" className="side-home" aria-label="KadaiMind AI landing page">KadaiMind AI <small>·</small> Home</Link>
     </aside>
     {menu && <button className="sidebar-backdrop" onClick={()=>setMenu(false)} aria-label="Close navigation"/>}
@@ -52,6 +53,6 @@ export function ShopShell() {
       </header>
       <main id="main-content" className="app-main"><Outlet/></main>
     </div>
-    <nav className="bottom-nav" aria-label="Mobile navigation">{nav.slice(0,4).map(navLink)}<button type="button" onClick={()=>setMenu(true)}><Menu size={20}/><span>{t('More')}</span></button></nav>
+    <nav className="bottom-nav" aria-label="Mobile navigation">{nav.slice(0,4).map(item=>navLink(item,true))}<button type="button" onClick={()=>setMenu(true)}><Menu size={20}/><span>{t('More')}</span></button></nav>
   </div>;
 }

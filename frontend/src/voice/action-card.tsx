@@ -11,6 +11,7 @@ export function draftSummary(draft: Draft, t: (key:string)=>string) {
   if (draft.stock_target !== undefined) values.push(t('New stock count') + ' ' + draft.stock_target);
   if (draft.amount !== undefined) values.push(inr(draft.amount));
   if (draft.cost !== undefined) values.push(t('Unit cost (₹)') + ' ' + inr(draft.cost));
+  if (draft.kind==='price_update' && draft.price !== undefined) values.push(t('New selling price (₹)') + ' ' + inr(draft.price));
   if (draft.customers) values.push(t('Customer count') + ' ' + draft.customers);
   if (draft.supplier) values.push(draft.supplier);
   if (draft.due) values.push(t('Due date') + ' ' + draft.due);
@@ -25,13 +26,13 @@ export function draftSummary(draft: Draft, t: (key:string)=>string) {
 
 const labels: Record<string,string> = {
   product_name:'Product', quantity:'Quantity', amount:'Amount (₹)', stock_target:'New stock count', cost:'Unit cost (₹)',
-  customer:'Customer', customer_id:'Customer', due:'Due date', expires:'Expiry date', supplier:'Supplier',
+  customer:'Customer', customer_id:'Customer', due:'Due date', expires:'Expiry date', supplier:'Supplier', price:'New selling price (₹)',
 };
 const editable: Partial<Record<Kind,string[]>> = {
   demand:['product_name','quantity'], sale:['product_name','quantity'], credit:['customer','amount','due'],
   repayment:['customer','amount'], inventory:['product_name','quantity','cost','expires'],
   stock_update:['product_name','stock_target'], purchase:['product_name','quantity','supplier','cost','expires'],
-  reminder:['product_name','quantity','due'], recovery:['quantity'], waste:['quantity'],
+  reminder:['product_name','quantity','due'], recovery:['quantity'], waste:['quantity'], price_update:['price'],
 };
 const moneyFields=['amount','cost','price'];
 const numbers=['quantity','stock_target','customer_id'];
@@ -52,6 +53,8 @@ export function ActionCard({ operation:o, busy, onSave, onConfirm, onCancel, onS
     ['Product',data.product_name],['Customer',data.customer],['Quantity',data.quantity],
     ['Customer count',data.customers],['New stock count',data.stock_target],
     ['Amount (₹)',data.amount==null?null:inr(data.amount)],['Unit cost (₹)',data.cost==null?null:inr(data.cost)],
+    ['Previous selling price',data.price_before==null?null:inr(data.price_before)],
+    ['New selling price (₹)',data.kind!=='price_update'||data.price==null?null:inr(data.price)],
     ['Reason',data.reason?t(reasons[data.reason]||data.reason):null],['Supplier',data.supplier],
     ['Due date',data.due?businessDate(data.due):null],['Expiry date',data.expires?businessDate(data.expires):null],
   ].filter(([,value])=>value!=null);

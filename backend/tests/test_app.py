@@ -55,6 +55,76 @@ def products(client):
     return {p["name"]:p for p in client.get("/api/inventory").json()["products"]}
 
 
+def test_voice_stock_followup_order_and_tamil_price_are_grounded(client, monkeypatch):
+    def unexpected_model(*args, **kwargs):
+        pytest.fail("Stock, order and price requests should not wait on the model")
+
+    monkeypatch.setattr("app.conversation.local_request", unexpected_model)
+    milk = products(client)["Milk"]
+    choose(client, prepare(client, "price_update", product_id=milk["id"], price=2800))
+    stock_question = "Do I still have milk on the shelf?"
+    history = [{"role":"user", "text":stock_question}]
+    stock = send(client, stock_question, converse=True)["queries"][0]["shop"]
+    assert (stock["available"], stock["price"]) == (4, 2800)
+    tamil_stock = send(client, "கடையில் பால் இருக்கா?", source="speech", language="ta", converse=True)
+    assert tamil_stock["queries"][0]["shop"]["available"] == 4
+    follow_up = send(client, "Customer asks for 10", history=history, converse=True)
+    assert not follow_up["operations"]
+    assert (follow_up["queries"][0]["shop"]["requested"], follow_up["queries"][0]["shop"]["shortfall"]) == (10, 6)
+
+    order = send(client, "Put the order of 2 milk right now", history=history, converse=True)
+    assert not order["operations"]
+    sale, reminder = order["queries"][0]["choices"]
+    assert products(client)["Milk"]["stock"] == 4
+    supplier = send(client, reminder["transcript"], converse=True)
+    assert supplier["operations"][0]["kind"] == "reminder"
+    assert "Nothing has been sent" in supplier["queries"][0]["text"]
+    assert products(client)["Milk"]["stock"] == 4
+    ledger_sale = send(client, sale["transcript"], converse=True)["operations"][0]
+    assert ledger_sale["kind"] == "sale" and ledger_sale["data"]["quantity"] == 2
+    assert products(client)["Milk"]["stock"] == 4
+    sold = choose(client, ledger_sale)[0]
+    assert sold["result"]["revenue"] == 5600
+
+    raise_price = "பால் விலை ரூபாய் ஐந்து ஏற்றப்படுகிறது"
+    first = send(client, raise_price, source="speech", language="ta", converse=True)
+    first_draft = first["operations"][0]
+    assert first_draft["data"]["price"] == 3300
+    assert "₹28 + ₹5 = ₹33" in first["queries"][0]["text"]
+    assert products(client)["Milk"]["price"] == 2800
+    correction = send(client, "ஏற்கனவே அதனுடைய விலை 28 ரூபாய் இப்பொழுது நான் ஐந்து ரூபாய் 27 ரூபாய் உடன் சேர்கிறேன் அப்போ என்றால் பால்வினை 33 ரூபாய் உனக்கு புரிந்ததா",
+                      source="speech", language="ta", converse=True, session_id=first["id"], history=[{"role":"user", "text":raise_price}])
+    draft, superseded = correction["operations"]
+    assert superseded["id"] == first_draft["id"] and superseded["status"] == "cancelled"
+    assert "₹28 + ₹5 = ₹33" in correction["queries"][0]["text"] and "₹27" in correction["queries"][0]["text"]
+    assert draft["missing"] == ["price"]
+    assert choose(client, draft, ok=False).status_code == 409
+    assert products(client)["Milk"]["price"] == 2800
+
+    updated = send(client, "33 ரூபாய் தான்", source="speech", language="ta", converse=True, session_id=draft["session_id"])["operations"][0]
+    assert updated["id"] == draft["id"] and not updated["missing"]
+    assert client.get("/api/dashboard").json()["voice_activity"][0]["kind"] == "sale"
+    result = choose(client, updated)[0]["result"]
+    assert (result["price_before"], result["price"]) == (2800, 3300)
+    assert products(client)["Milk"]["price"] == 3300
+    activity = client.get("/api/dashboard").json()["voice_activity"][0]
+    assert (activity["kind"], activity["price_before"], activity["price"]) == ("price_update", 2800, 3300)
+    assert "transcript" not in activity
+    assert any(item["name"] == "Milk" and item["type"] == "sale" and item["amount"] == 5600
+               for item in client.get("/api/ledger").json()["items"])
+
+
+def test_price_confirmation_requires_current_catalog_price_and_can_be_reversed(client):
+    milk = products(client)["Milk"]
+    stale = prepare(client, "price_update", product_id=milk["id"], price=3600)
+    other = prepare(client, "price_update", product_id=milk["id"], price=3500)
+    confirmed = choose(client, other)[0]
+    assert choose(client, stale, ok=False).status_code == 409
+    assert products(client)["Milk"]["price"] == 3500
+    choose(client, prepare(client, "undo", target=confirmed["id"]))
+    assert products(client)["Milk"]["price"] == milk["price"]
+
+
 def test_flagship_clarification_confirmation_and_reversal(client):
     original=snapshot(client)
     result=send(client,EXAMPLE)
@@ -196,6 +266,26 @@ def test_model_based_drafts_require_verbatim_evidence_and_confirmation(client, m
     assert snapshot(client)==before
     choose(client,draft)
     assert snapshot(client)["sales"]-before["sales"]==9000
+
+
+def test_open_ended_reply_discards_fabricated_receipts_and_partial_sentences(client, monkeypatch):
+    model_responses = iter([
+        {"message":{"content":"I processed the order and sent it to your supplier."}},
+        {"message":{"content":"Try smaller batches. If the milk is close to"}, "done_reason":"length"},
+    ])
+
+    def local_request(url, timeout, payload=None):
+        if url.endswith("/api/tags"):
+            return {"models":[{"name":"qwen3:4b"}]}
+        return next(model_responses)
+
+    monkeypatch.setattr("app.conversation.local_request", local_request)
+    before = snapshot(client)
+    question = "What is a simple way to avoid waste?"
+    invalid = send(client, question, converse=True)
+    assert "processed" not in invalid["reply"] and not invalid["operations"]
+    assert send(client, question, converse=True)["reply"] == "Try smaller batches."
+    assert snapshot(client) == before
 
 
 def test_local_conversation_unavailable_has_a_helpful_reply(client, monkeypatch):

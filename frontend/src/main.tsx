@@ -8,6 +8,7 @@ import '@fontsource/noto-sans-tamil/tamil-800.css';
 import '@fontsource/noto-sans-devanagari/devanagari-400.css';
 import '@fontsource/noto-sans-devanagari/devanagari-800.css';
 import './styles.css';
+import './experience.css';
 import { AppProvider } from './state';
 import { ShopShell } from './shell';
 import { Landing, Onboarding } from './landing';

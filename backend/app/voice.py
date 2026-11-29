@@ -8,23 +8,27 @@ from .models import Audit, Customer, Operation, Product, ProductAlias, VoiceSess
 from .operations import BusinessError, audit, last_action, missing_fields, owned, prepare_values, require
 from .parser import CONFIRMS, ONE_EACH, UNITS, count, has, interpret, money, normalized, numbers
 from .schemas import Draft
+from .shop_voice import focus_product, shop_turn
 
 PROMPTS = {
     "en": {"quantity":"How many units did they request?", "one":"Did each customer request one {product} {unit}?",
            "product_name":"Which product?", "amount":"What was the amount in rupees?", "customer":"Which customer?",
            "customer_id":"Which customer account?", "cost":"What was the cost per unit in rupees?",
            "stock_target":"What is the new stock count?", "due":"What is the due date?",
-           "supplier":"Which supplier?", "target":"There is no eligible action to undo.", "key":"Which recommendation?"},
+           "supplier":"Which supplier?", "target":"There is no eligible action to undo.", "key":"Which recommendation?",
+           "price":"Enter the intended selling price in rupees."},
     "ta": {"quantity":"எத்தனை பொருட்கள் தேவை?", "one":"ஒவ்வொருவரும் ஒரு {product} பாக்கெட் கேட்டார்களா?",
            "product_name":"எந்தப் பொருள்?", "amount":"தொகை எத்தனை ரூபாய்?", "customer":"எந்த வாடிக்கையாளர்?",
            "customer_id":"எந்த வாடிக்கையாளர் கணக்கு?", "cost":"ஒரு பொருளின் விலை எத்தனை ரூபாய்?",
            "stock_target":"புதிய இருப்பு எவ்வளவு?", "due":"கடைசி தேதி என்ன?",
-           "supplier":"எந்தச் சப்ளையர்?", "target":"மாற்றக்கூடிய பதிவு இல்லை.", "key":"எந்தப் பரிந்துரை?"},
+           "supplier":"எந்தச் சப்ளையர்?", "target":"மாற்றக்கூடிய பதிவு இல்லை.", "key":"எந்தப் பரிந்துரை?",
+           "price":"சரியான விற்பனை விலையை ரூபாயில் உள்ளிடுங்கள்."},
     "hi": {"quantity":"कितनी इकाइयाँ माँगी गईं?", "one":"क्या हर ग्राहक ने {product} का एक पैकेट माँगा?",
            "product_name":"कौन सा उत्पाद?", "amount":"राशि कितने रुपये है?", "customer":"कौन सा ग्राहक?",
            "customer_id":"कौन सा ग्राहक खाता?", "cost":"प्रति इकाई लागत कितने रुपये है?",
            "stock_target":"स्टॉक की नई संख्या क्या है?", "due":"अंतिम तारीख क्या है?",
-           "supplier":"कौन सा आपूर्तिकर्ता?", "target":"पलटने के लिए कोई रिकॉर्ड उपलब्ध नहीं है.", "key":"कौन सा सुझाव?"},
+           "supplier":"कौन सा आपूर्तिकर्ता?", "target":"पलटने के लिए कोई रिकॉर्ड उपलब्ध नहीं है.", "key":"कौन सा सुझाव?",
+           "price":"सही बिक्री कीमत रुपये में भरें।"},
 }
 
 
@@ -103,7 +107,7 @@ def adjust(db, session, op, values):
     if "customer" in values:
         values |= {"customer_id":None, "customer_choices":None}
     edited = Draft.model_validate(draft.model_dump() | values)
-    if set(values) & {"amount","quantity","cost","stock_target"}:
+    if set(values) & {"amount","quantity","cost","stock_target","price"}:
         edited.uncertain = False
     op.data = prepare_values(db, session.shop_id, edited).compact()
     op.version += 1
@@ -131,10 +135,15 @@ def conversational_reply(db, session, transcript, uncertain=False):
     amount = money(text, bare=True)
     quantity = count(text, UNITS, bare=True)
     remainder = text
-    for start, end, _ in reversed(list(numbers(text))):
+    spans = list(numbers(text))
+    for start, end, _ in reversed(spans):
         remainder = remainder[:start] + remainder[end:]
     short_answer = not re.sub(fr"(?:^|\s)(?:{UNITS}|rupees?|please|it was|there were|each|per person|per customer|total)(?=\s|$)|[₹,.\s]",
                               "", remainder)
+    short_price = len(spans) == 1 and re.fullmatch(
+        r"\s*(?:set it to|make it|it should be|final price|விலை|कीमत)?\s*(?:₹|rs\.?|rupees?|ரூபாய்|रुपये?)?\s*"
+        r"(?:rupees?|ரூபாய்|रुपये?)?\s*(?:please|தான்|மட்டும்|ही)?\s*", remainder,
+    )
     targets = []
     for op in pending:
         draft = Draft.model_validate(op.data)
@@ -142,11 +151,14 @@ def conversational_reply(db, session, transcript, uncertain=False):
         if draft.customers and "quantity" in missing and (key in ONE_EACH or key in CONFIRMS):
             adjust(db, session, op, {"quantity":draft.customers})
             return True
+        if draft.kind == "price_update" and short_price and amount and ("price" in missing or edit):
+            targets.append((op, {"price":amount}))
+            continue
         if not (short_answer or edit):
             continue
         if ("amount" in missing or edit and has(r"amount|rupees|தொகை|राशि", key)) and draft.kind in {"credit","repayment"} and amount:
             targets.append((op, {"amount":amount}))
-        elif ("quantity" in missing or edit) and draft.kind not in {"credit","repayment","undo","decision"} and quantity:
+        elif ("quantity" in missing or edit) and draft.kind not in {"credit","repayment","undo","decision","price_update"} and quantity:
             total = quantity * draft.customers if draft.customers and has(r"each|per person|per customer", key) else quantity
             if total <= 10_000:
                 targets.append((op, {"quantity":total}))
@@ -173,14 +185,33 @@ def interpret_request(db, shop_id, request):
     prior = find_session(db, shop_id, request.request_id)
     if prior:
         if parent and parent.id != prior.id:
-            return render_session(db, parent)
+            if not operations(db, prior.id):
+                aliases, _ = catalog_words(db, shop_id)
+                if shop_turn(db, request, aliases) is None:
+                    return render_session(db, parent)
         if operations(db, prior.id):
             return render_session(db, prior)
+    aliases, customers = catalog_words(db, shop_id)
+    recognized = shop_turn(db, request, aliases)
+    if recognized:
+        session, created = create_session(db, shop_id, request.request_id, request.transcript, request.language, request.source)
+        response, draft = recognized
+        superseded = []
+        if created and draft:
+            create_op(db, session, draft, 0)
+            if parent and draft.kind == "price_update":
+                for previous in operations(db, parent.id):
+                    if previous.status == "pending" and previous.kind == draft.kind and previous.data.get("product_id") == draft.product_id:
+                        previous.status, previous.version = "cancelled", previous.version+1
+                        audit(db, shop_id, previous, "cancel", {"kind": previous.kind, "reason": "new_price_draft"}, request.transcript)
+                        superseded.append(view(db, previous, session.language))
+        result = render_session(db, session, [response])
+        result["operations"].extend(superseded)
+        return result
     if parent and not prior and conversational_reply(db, parent, request.transcript, request.uncertain):
         create_session(db, shop_id, request.request_id, request.transcript, request.language, request.source)
         return render_session(db, parent)
     session, created = create_session(db, shop_id, request.request_id, request.transcript, request.language, request.source)
-    aliases, customers = catalog_words(db, shop_id)
     parsed = interpret(session.transcript, aliases, customers, request.uncertain)
     if created:
         for index, draft in enumerate(parsed.drafts):
@@ -188,6 +219,10 @@ def interpret_request(db, shop_id, request):
     result = render_session(db, session, warnings=parsed.warnings)
     if parsed.queries:
         snapshot = Snapshot(db, shop_id)
+        focus = focus_product(normalized(session.transcript), aliases, request.history)
+        for query in parsed.queries:
+            if query["type"] == "stock" and not query.get("product_id") and focus:
+                query["product_id"] = focus.id
         result["queries"] = [answer(snapshot, query, session.language) for query in parsed.queries]
     return result
 
@@ -242,7 +277,9 @@ def answer(snapshot, query, language):
         else:
             text = {"en":"Which catalog product should I check?", "ta":"எந்தப் பொருளின் இருப்பைப் பார்க்க வேண்டும்?",
                     "hi":"किस उत्पाद का स्टॉक देखें?"}[lang]
-        return {"type":kind, "text":text}
+        observation = {"product_id":product.id,"product":product.name,"unit":product.unit,
+                       "available":quantity,"price":product.price} if product else None
+        return {"type":kind, "text":text, "shop":observation}
     if kind == "plan":
         if not query["budget"]:
             return {"type":kind, "text":{"en":"What is your purchase budget in rupees?", "ta":"கொள்முதல் பட்ஜெட் எத்தனை ரூபாய்?",

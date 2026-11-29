@@ -85,6 +85,46 @@ test('real substitution flow records only accepted sales, then undo restores the
   await expect.poll(async()=>(await dashboard(page)).missed_revenue).toBe(30000);
 });
 
+test('conversation checks stock, reviews orders and updates the dashboard after price confirmation',async({page,context},info)=>{
+  await boot(page,'/app/voice');
+  const overview=await context.newPage();
+  await boot(overview);
+  const saved=overview.locator('.saved-activity');
+  const log=page.getByRole('log');
+  const records=page.getByRole('complementary',{name:'Shop records'});
+  await textCommand(page,'Do I still have milk on the shelf?');
+  await expect(log.getByText('Milk has 4 saleable units.')).toBeVisible();
+  await textCommand(page,'Customer asks for 10');
+  await expect(log.getByText(/You’re short by 6/)).toBeVisible();
+  await expect(records.getByText('Units short')).toBeVisible();
+  await expect(records.getByText('6',{exact:true})).toBeVisible();
+  await textCommand(page,'Put the order of 2 milk right now');
+  await expect(log.getByText(/Do you mean a customer sale of 2 Milk/)).toBeVisible();
+  await expect(page.getByRole('article',{name:'Sale',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Record sale',exact:true}).click();
+  const sale=page.getByRole('article',{name:'Sale',exact:true});
+  await expect(sale.getByText('Pending')).toBeVisible();
+  await expect(records.getByText('4',{exact:true})).toBeVisible();
+  await sale.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(sale.getByText('Cancelled')).toBeVisible();
+
+  await textCommand(page,'பால் விலை ரூபாய் ஐந்து ஏற்றப்படுகிறது');
+  await expect(log.getByText(/₹30 \+ ₹5 = ₹35/)).toBeVisible();
+  await textCommand(page,'ஏற்கனவே அதனுடைய விலை 28 ரூபாய் இப்பொழுது நான் ஐந்து ரூபாய் 27 ரூபாய் உடன் சேர்கிறேன் அப்போ என்றால் பால்வினை 33 ரூபாய் உனக்கு புரிந்ததா');
+  await expect(log.getByText(/₹28 \+ ₹5 = ₹33.*₹27/)).toBeVisible();
+  const price=page.locator('#voice-review').getByRole('article',{name:'Selling price change'});
+  await expect(price.getByRole('button',{name:'Confirm',exact:true})).toBeDisabled();
+  await expect(saved).toHaveCount(0);
+  if(process.env.KADAI_SCREENSHOTS)await page.screenshot({path:info.outputPath('grounded-voice.png'),animations:'disabled',fullPage:true});
+  await price.getByRole('spinbutton',{name:'New selling price (₹)'}).fill('33');
+  await price.getByRole('button',{name:'Save correction'}).click();
+  await price.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect(log.getByText('Selling price saved for Milk: ₹33.')).toBeVisible();
+  await expect(records.getByText('₹33',{exact:true})).toBeVisible();
+  await expect(saved.getByText('₹33',{exact:true})).toBeVisible();
+  await overview.close();
+});
+
 test('typed onboarding, language and dark theme persist',async({page},info)=>{
   await page.goto('/onboarding');
   await page.getByRole('textbox',{name:'Shop name'}).fill('Anbu Corner');
@@ -174,12 +214,17 @@ test('media analyser uses a live test stream and stops its tracks after recognit
     await expect.poll(()=>page.locator('.audio-wave i').evaluateAll(nodes=>
       nodes.some(node=>parseFloat((node as HTMLElement).style.height)>3.5))).toBe(true);
     await page.getByRole('button',{name:'Stop listening',exact:true}).click();
+    await expect(page.getByText('Milk has 4 saleable units.',{exact:true})).toBeVisible();
+    await page.getByRole('checkbox',{name:'Review words before sending'}).check();
+    await page.getByRole('button',{name:'Tap to speak',exact:true}).click();
+    await expect(page.getByText('Check stock',{exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'Stop listening',exact:true}).click();
     const transcript=page.getByRole('textbox',{name:'Type a message'});
     await expect(transcript).toHaveValue('Check stock for milk');
-    await expect(page.getByText('Milk has 4 saleable units.',{exact:true})).toHaveCount(0);
+    await expect(page.getByText('Milk has 4 saleable units.',{exact:true})).toHaveCount(1);
     await transcript.fill('Could you tell me if I still have milk on the shelf?');
     await page.getByRole('button',{name:'Send',exact:true}).click();
-    await expect(page.getByText('Milk has 4 saleable units.',{exact:true})).toBeVisible();
+    await expect(page.getByText('Milk has 4 saleable units.',{exact:true})).toHaveCount(2);
     expect(await page.evaluate(()=>(window as Window & {testStream?:MediaStream}).testStream?.getTracks().every(track=>track.readyState==='ended'))).toBe(true);
   } finally { await browser.close(); }
 });

@@ -20,9 +20,9 @@ Use `docker compose ps` to check status and `docker compose logs api web` to ins
 
 ## Talk naturally in Voice Studio
 
-Open **Voice Studio**, click **Speak**, talk normally, and stop when you are done. The words appear in an editable box. Press **Send** to get the reply. Turn off **Review words before sending** if you prefer automatic sending after speech. You can also type your message.
+Open **Voice Studio**, click **Speak**, talk normally, and stop when you are done. Clear transcripts send automatically. Turn on **Review words before sending** to read and edit each transcript first. If the browser flags an uncertain number, the transcript opens for review. You can also type a message.
 
-Try asking “Can you explain how I can waste less stock?” and following up with “How would I do that with my milk?” Review proposed shop entries before choosing **Confirm**. Earlier drafts remain available in their own expandable section.
+Try “Any milk left?” and follow up with “Customer asks for 10.” The shop records panel shows available stock, the selling price, and any shortage. “Raise the milk price by ₹5” prepares a price change based on the catalog. Review proposed changes and choose **Confirm** to save them. Saved voice changes appear on the dashboard.
 
 Open-ended replies use a local Ollama model. If **Local AI ready** is already visible, you can start talking. On a new machine, start Ollama and run `ollama pull qwen3:4b` once. Docker Desktop connects to the Ollama instance on the host. When Ollama is unavailable, the default app still starts with basic shop help, existing data, and the guided demo. [Ollama model and setup](https://ollama.com/library/qwen3)
 

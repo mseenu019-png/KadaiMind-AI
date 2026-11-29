@@ -2,7 +2,7 @@ import type { Language } from './i18n';
 
 export type Period = 'today' | 'week' | 'month';
 export type Source = 'typed' | 'speech' | 'demo';
-export type Kind = 'demand' | 'sale' | 'credit' | 'repayment' | 'inventory' | 'stock_update' | 'purchase' | 'reminder' | 'recovery' | 'undo' | 'decision' | 'waste';
+export type Kind = 'demand' | 'sale' | 'credit' | 'repayment' | 'inventory' | 'stock_update' | 'purchase' | 'reminder' | 'recovery' | 'undo' | 'decision' | 'waste' | 'price_update';
 export type Status = 'pending' | 'confirmed' | 'cancelled' | 'reversed';
 export interface Shop {
   name: string; kind: string; demo: boolean; language: Language; theme: 'light' | 'dark'; quick_voice: boolean; queue_scope: string; enhanced_ai: boolean;
@@ -10,7 +10,7 @@ export interface Shop {
 export interface Draft {
   kind: Kind; product_id?: number; product_name?: string; customer?: string; customer_id?: number;
   customer_choices?: {id: number; name: string}[]; quantity?: number; customers?: number; stock_target?: number;
-  reason?: string; amount?: number; cost?: number; price?: number; supplier?: string; due?: string;
+  reason?: string; amount?: number; cost?: number; price?: number; price_before?: number; supplier?: string; due?: string;
   expires?: string; demand_id?: number; batch_id?:number; waste_state?:'expired'|'damaged'; accepted?: boolean; target?: string; uncertain?: boolean;
   key?: string; state?: 'accepted' | 'dismissed';
 }
@@ -21,7 +21,14 @@ export interface Operation {
   result: {estimated_revenue?: number | null; estimated_profit?: number | null; balance?: number; revenue?: number; product?: string; [key: string]: unknown} | null;
 }
 export type Selection = Pick<Operation, 'id' | 'version'>;
-export interface QueryAnswer { type: 'briefing' | 'stock' | 'plan' | 'suppliers' | 'metric'; text: string; budget?: number; product_id?:number|null; quantity?:number|null }
+export interface ShopObservation {
+  product_id:number; product:string; unit:string; available:number; price:number|null; requested?:number; shortfall?:number;
+}
+export interface VoiceChoice {label:string; transcript:string}
+export interface QueryAnswer {
+  type: 'briefing' | 'stock' | 'plan' | 'suppliers' | 'metric' | 'price' | 'availability' | 'clarification' | 'order';
+  text: string; budget?: number; product_id?:number|null; quantity?:number|null; shop?:ShopObservation|null; choices?:VoiceChoice[];
+}
 export interface VoiceSession {id: string; language: Language; source: Source; transcript: string; operations: Operation[]; queries: QueryAnswer[]; warnings: string[]; mode: string; reply?:string }
 export interface Product {
   id: number; name: string; category: string; brand: string; size: string; unit: string; price: number | null;
@@ -58,6 +65,7 @@ export interface Dashboard {
   date: string; period: Period; totals: {sales:number; missed_revenue:number; missed_profit:number; gross_profit:number; sales_missing_cost:number; credit:number};
   trend: Trend[]; low: Product[]; expiry: Expiry[]; risk_total: number; top: [string,number][]; recent: Transaction[];
   unpriced: number; recommendations: Insight[];
+  voice_activity?: {id:number; kind:Kind; source:'speech'|'typed'; at:string; product:string|null; price:number|null; price_before:number|null; quantity:number|null}[];
 }
 export interface Forecast {
   id: number; name: string; unit: string; stock: number; price: number | null; cost: number | null; shelf_days: number;
