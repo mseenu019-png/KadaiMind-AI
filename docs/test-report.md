@@ -1,5 +1,11 @@
 # Verification report
 
+## Native Android preview 1.7.2
+
+- The checked-in Android source built both the app and its instrumentation package. The signed preview APK packaged for distribution is the same file tested for the Tamil voice update.
+- Earlier emulator verification of that APK covered the Tamil voice preview, online and offline Tamil voice selection, amount formatting, the AI provider fixtures, multilingual voice commands, and bill approval. Tamil accent quality on individual phones depends on their installed voice or the ElevenLabs voice selected by the shopkeeper.
+- The existing website passed all 27 backend tests, four frontend utility tests, and 13 browser tests against a local production build from the publishing checkout.
+
 ## Hosted container with PostgreSQL on November 29, 2026
 
 - The single-container Docker image built successfully and served the frontend, app routes, and API on one origin. The API health check queried a disposable PostgreSQL 16 database. An unknown API route returned HTTP 404.

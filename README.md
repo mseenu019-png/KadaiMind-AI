@@ -6,6 +6,8 @@ KadaiMind AI is a voice-first business assistant for Indian kirana shops, street
 
 Built for the Scaler × Wispr Flow Small Business hackathon.
 
+The [Android app](android/README.md) has its own setup and build instructions. It includes billing, on-device shop records, and voice support in English, Tamil, Telugu, and Hindi.
+
 ## Run the app
 
 Install and start Docker with Compose, then run this from the project root.
